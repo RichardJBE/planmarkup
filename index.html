@@ -230,7 +230,7 @@ claude-header{--claude-height:40px}
   <span id="pgof" style="color:var(--mute);font-size:13px">of 1</span>
   <button class="btn" id="next" aria-label="Next page">›</button>
  </div>
- <div class="seg modeseg" id="modeSeg" role="group" aria-label="Mode"><button data-mode="mk" class="on">Markup</button><button data-mode="to">Takeoff</button></div>
+ <div class="seg modeseg" id="modeSeg" role="group" aria-label="Mode"><button data-mode="mk" class="on">Markup</button><button data-mode="to">Takeoff</button><button data-notes="1" id="notesBtn">Notes</button></div>
  <div class="sp"></div>
  <select class="rolesel" id="roleSel" aria-label="Preview the app as a role" title="Preview only: real roles come from sign-in"><option value="admin">View as: Admin</option><option value="pm">View as: Project manager</option><option value="office">View as: Accounting / HR</option><option value="crew">View as: Crew</option></select>
  <div class="co">
@@ -286,6 +286,10 @@ claude-header{--claude-height:40px}
  </div>
 </aside>
 <div class="modal" id="scaleModal"><div class="card"><h4>Set scale from a known length</h4><p>How long is the line you just drew, in real life?</p><div class="scl"><input id="smFt" inputmode="decimal" placeholder="feet" style="width:90px"> ft <input id="smIn" inputmode="decimal" placeholder="in" style="width:70px"> in</div><div class="row"><button class="btn" id="smCancel">Cancel</button><button class="btn pri" id="smOk">Set scale</button></div></div></div>
+<aside class="cosheet" id="ntSheet" aria-label="Notes">
+ <div class="cohead"><h3>Notes</h3><button class="btn" id="ntClose">Done</button></div>
+ <div class="cobody"><p style="font-size:12.5px;color:var(--mute);margin:0">Notes from the plan sheets that can change what you order (general notes, sheet notes and keynotes), plus symbols the legend doesn't explain.</p><div id="ntBody" style="font-size:13px"></div></div>
+</aside>
 <aside class="cosheet" id="toSheet" aria-label="Takeoff summary">
  <div class="cohead"><h3>Takeoff</h3><button class="btn" id="toXlsx">Excel takeoff</button><button class="btn" id="toCsv">CSV</button><button class="btn" id="toPrint">Print</button><button class="btn" id="toClose">Done</button></div>
  <div class="cobody">
@@ -297,8 +301,6 @@ claude-header{--claude-height:40px}
   <table class="totbl" id="toDev"></table>
   <h4>Runs</h4>
   <table class="totbl" id="toRuns"></table>
-  <h4>Notes to review</h4>
-  <div id="toNotes" style="font-size:13px"></div>
   <h4>Schedules read</h4>
   <table class="totbl" id="toSched"></table>
   <p style="font-size:12.5px;color:var(--mute);margin:0">On plans: counted automatically from the legend, plus anything you count by hand. Added: symbols placed on the plans in Markup mode for change orders. Green boxes on the plan show what was counted; tap one to leave it out. Count by hand by tapping symbols onto the plan in Takeoff mode. Measure with the Run tool. Takeoff marks stay separate from change order markups and never print on a change order.</p>
@@ -1012,7 +1014,9 @@ function setMode(m){
  loadItems();setTool('select');
  hint(m==='to'?'Takeoff: devices are counted automatically (green boxes). Tap a box to leave it out. Totals are under Takeoff summary.':'Markup mode: change order markups.');
 }
-$('modeSeg').onclick=e=>{const b=e.target.closest('button');if(b)setMode(b.dataset.mode)};
+$('modeSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.notes){openNotes();return}$('ntSheet').classList.remove('show');setMode(b.dataset.mode)};
+function openNotes(){$('coSheet').classList.remove('show');$('toSheet').classList.remove('show');$('ntBody').innerHTML=ATD?notesHtml():(src.kind==='pdf'?'<div style="color:var(--mute)">Reading the plan notes… this fills in when the count finishes.</div>':'<div style="color:var(--mute)">Open a plan PDF and its notes show here.</div>');if(src.kind==='pdf'&&!ATD&&!atRun)autoTakeoff(false);$('ntSheet').classList.add('show')}
+$('ntClose').onclick=()=>$('ntSheet').classList.remove('show');
 // runs
 function runTap(x,y){
  if(!ROLES[role].edit)return;
@@ -1200,7 +1204,7 @@ function devGroups(dev){const G={};for(const d of dev){const c=/^Fixture type/.t
 function unlHtml(){const u=ATD&&ATD.unlisted||[];if(!u.length)return'';return u.map(x=>`<div style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${esc(x.name)}</b> <span style="color:var(--mute)">p.${x.pages.join(', p.')}</span> · <b>${x.count}×</b><div>This symbol is drawn on the plans but the legend doesn't define it. It's counted under "Not in legend" and outlined on the plan. Check what it is before pricing.</div></div>`).join('')}
 function notesHtml(){if((!ATD||!ATD.notes||!ATD.notes.length)&&!unlHtml())return'<div style="color:var(--mute)">No notes found on the electrical sheets.</div>';if(!ATD.notes||!ATD.notes.length)return unlHtml();
  const f=ATD.notes.filter(x=>x.flag),rest=ATD.notes.length-f.length;const sheet=n=>{const r=store.get('pm:esheet:'+src.key);return 'p.'+n};
- return unlHtml()+f.map(x=>`<div style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${esc(x.title)} ${esc(x.num)}</b> <span style="color:var(--mute)">${sheet(x.n)}</span>${x.cnt!=null?` · <b>shown ${x.cnt}×</b> on the plan`:''}<div>${esc(x.text)}</div></div>`).join('')+(rest?`<div style="color:var(--mute);padding-top:6px">${rest} other notes read with nothing that changes quantities.</div>`:'')}
+ const uh=unlHtml();return (f.length?'<h4 style="margin:10px 0 2px">From the plan notes</h4>':'')+f.map(x=>`<div style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${esc(x.title)} ${esc(x.num)}</b> <span style="color:var(--mute)">${sheet(x.n)}</span>${x.cnt!=null?` · <b>shown ${x.cnt}×</b> on the plan`:''}<div>${esc(x.text)}</div></div>`).join('')+(rest?`<div style="color:var(--mute);padding-top:6px">${rest} other notes read with nothing that changes quantities.</div>`:'')+(uh?'<h4 style="margin:14px 0 2px">Symbols the legend doesn\'t explain</h4>'+uh:'')}
 function schedHtml(){if(!ATD||!ATD.sched||!ATD.sched.length)return'<tr><td style="color:var(--mute)">No schedules found on the sheets.</td></tr>';
  return ATD.sched.map(x=>`<tr><td><b>${esc(x.t)}</b> <span style="color:var(--mute)">p.${x.n}</span>${x.note?`<div style="font-size:12px;color:var(--mute)">${esc(x.note)}</div>`:''}</td></tr>`).join('')}
 // one box per device, except fixtures that bring their own (recessed, lay-in, linear, track) and equipment
@@ -1233,7 +1237,7 @@ function toRender(){
  $('toWarn').innerHTML=g.noScale.length?`<div class="towarn">Runs on page ${g.noScale.join(', ')} have no scale, so they are left out. Open the page and set its scale.</div>`:'';
  const sum=k=>g.dev.filter(d=>!/^(Not in legend|From notes:|Fixture type EM$)/.test(d[0])).reduce((a,b)=>a+b[1][k],0);
  $('toDev').innerHTML=g.dev.length?`<tr><th>Device</th><th class="r">On plans</th><th class="r">Added</th><th class="r">Total</th></tr>`+devGroups(g.dev)+`<tr class="sum"><td>Total devices <span style="font-weight:400;color:var(--mute)">(not counting Not in legend, EM tags or callout items)</span></td><td class="r">${sum('p')}</td><td class="r">${sum('a')?'+'+sum('a'):''}</td><td class="r">${sum('p')+sum('a')}</td></tr>`+annos(g.dev).map(a=>`<tr><td colspan="4" style="color:var(--mute);font-size:12.5px">Note: ${esc(a.t)}</td></tr>`).join('')+(()=>{const b=boxTotal(g.dev);return b.p+b.a?`<tr class="sum"><td>Device boxes <span style="font-weight:400;color:var(--mute)">(one per device; recessed, lay-in and strip fixtures and equipment left out; switches side by side are counted as separate boxes)</span></td><td class="r">${b.p}</td><td class="r">${b.a?'+'+b.a:''}</td><td class="r">${b.p+b.a}</td></tr>`+boxRows(g.dev).map(([k,p,a])=>`<tr><td style="padding-left:22px">${esc(k)}</td><td class="r">${p}</td><td class="r">${a?'+'+a:''}</td><td class="r">${p+a}</td></tr>`).join(''):''})():`<tr><td style="color:var(--mute)">${src.kind==='pdf'?(atRun?'Counting…':'No devices found yet.'):'Open the plan PDF and every device on the electrical sheets is counted automatically.'}</td></tr>`;
- $('toSched').innerHTML=schedHtml();$('toNotes').innerHTML=notesHtml();$('toRuns').innerHTML=g.runs.length?`<tr><th>Run type</th><th class="r">Measured</th><th class="r">With ${g.waste}%</th></tr>`+g.runs.map(([n,f])=>`<tr><td>${esc(n)}</td><td class="r">${Math.round(f)} ft</td><td class="r">${Math.ceil(f*wf*(g.autoR.has(n)?g.route:1))} ft</td></tr>`).join(''):'<tr><td style="color:var(--mute)">No runs measured yet.</td></tr>';
+ $('toSched').innerHTML=schedHtml();if($('ntSheet').classList.contains('show'))$('ntBody').innerHTML=notesHtml();$('toRuns').innerHTML=g.runs.length?`<tr><th>Run type</th><th class="r">Measured</th><th class="r">With ${g.waste}%</th></tr>`+g.runs.map(([n,f])=>`<tr><td>${esc(n)}</td><td class="r">${Math.round(f)} ft</td><td class="r">${Math.ceil(f*wf*(g.autoR.has(n)?g.route:1))} ft</td></tr>`).join(''):'<tr><td style="color:var(--mute)">No runs measured yet.</td></tr>';
 }
 $('toBtn').onclick=()=>{$('toAuto').textContent=src.kind!=='pdf'?'Open a plan PDF and the count runs automatically.':atMsg;if(src.kind==='pdf'&&!ATD&&!atRun)autoTakeoff(false);$('toWaste').value=store.get('pm:towaste')??10;$('toRoute').value=store.get('pm:toroute')??1;toRender();$('toSheet').classList.add('show')};
 $('toClose').onclick=()=>$('toSheet').classList.remove('show');
@@ -2074,7 +2078,7 @@ function atSummaryLine(){if(!ATD)return'';const ps=Object.keys(ATD.pages);if(!ps
  if(ATD.home)return `No legend on this set, so circled symbols were counted and read by their letters: ${n} on page${ps.length>1?'s':''} ${ps.join(', ')}. Check the names before pricing.`;
  if(ATD.scan){if(ATD.noLegend)return src.photo?'Photo opened. Hand-drawn marks on photos can\'t be counted automatically yet, so use the count tools on this sheet.':'Scanned sheets: no symbol legend found, so nothing was counted automatically. Use the count tools on these sheets.';return `Scanned sheets: counted ${n} devices from ${ATD.legend.length} larger legend symbols.`+(ATD.skipped&&ATD.skipped.length?` Too small to count reliably on this scan, please check by eye: ${ATD.skipped.join(', ')}.`:'')}
  return `Counted automatically: ${n} devices on ${ps.length===1?'page '+ps[0]:'pages '+ps.join(', ')}, using ${ATD.legend.length} legend symbols plus fixture tags. Demolition plans are skipped.`}
-function atRefresh(){atDraw();if($('toSheet').classList.contains('show'))toRender();coSummary&&0}
+function atRefresh(){atDraw();if($('toSheet').classList.contains('show'))toRender();if($('ntSheet').classList.contains('show')&&ATD)$('ntBody').innerHTML=notesHtml();coSummary&&0}
 function hlRings(){if(!hlName)return'';const r=[];for(const ly of ['pm:','pmt:'])for(const it of pageItems(pageNo,ly))if(devName(it)===hlName){const [x,y]=center(it);r.push(`<circle cx="${x}" cy="${y}" r="${Math.max(10,14/z)}" fill="#f97316" fill-opacity=".25" stroke="#f97316" stroke-width="${Math.max(2,3/z)}" style="pointer-events:none"/>`)}return r.join('')}
 function atDraw(){
  const g=$('autoG');if(!g)return;if(mode!=='to'){g.innerHTML='';return}if(!ATD||!ATD.pages[pageNo]){g.innerHTML=hlRings();return}
