@@ -1552,7 +1552,7 @@ $('autoAdd').onclick=()=>{
 Object.defineProperty(window.__pm,"page",{get:()=>pageObj});Object.assign(window.__pm,{scanTakeoff,scanLegend,scanRaster,rasterFind,isScanPage,ocrScan,pageImgScale,unlistedCircles,unlistedSyms,fClassify,legTags,plainS,dedupeM,gfciFix,runsOf,ocrRect,pagePaths,pathsOf,matchExample,txtIndex,textOf,autoTakeoff,learnLegend,vecMatches,autoFrom,shapeMatches,pageRaster,autoList:()=>autoList(),pageText,get autoP(){return autoP}});
 $('autoNames').innerHTML=[...new Set(SYMS.map(s=>s.n).concat(Object.values(TAGN)))].map(n=>`<option value="${esc(n)}">`).join('');
 // ---------- automatic takeoff: learn symbols from the legend, count every electrical plan sheet ----------
-const AUTO_V=69;let ATD=null,atRun=null,atMsg='';
+const AUTO_V=72;let ATD=null,atRun=null,atMsg='';
 const atKey=()=>'pmauto:'+src.key,atxKey=n=>'pmax:'+src.key+':'+n;
 const STOPW=new Set('general purpose wall mounted ceiling device unit or with on off the and for type of a new field configurable sliding'.split(' '));
 function nameToks(n,base){let t=String(n).toLowerCase();if(base)t=t.replace(/\(.*?\)/g,' ');t=t.replace(/[()\/,.]/g,' ').replace(/\b([34])\s*-\s*way\b/g,'$1way').replace(/quadr[au]plex/g,'quad').replace(/audio\s+visual/g,'horn strobe').replace(/notification\s+(device\s+)?visual/g,'strobe').replace(/\bdetection\b/g,'smoke detector');
@@ -1881,6 +1881,15 @@ function atStatus(m){atMsg=m;const e=$('toAuto');if(e)e.textContent=m}
 async function autoTakeoff(force){const k0=src.key;const r=await autoTakeoff0(force);
  if(ocrOK&&src.key===k0&&pdf){for(let n=1;n<=pdf.numPages;n++){const a=store.get(saKey(n));if(!a||(a.src==='none'&&!a.ocr)){store.set(saKey(n),null);await detectScale(n)}}}
  return r}
+// with no fixture schedule, a boxed tag that the legend lists as its own symbol (SM beside "motor starter...") takes the legend's words
+async function legendWordFor(tag,legend){
+ const lps=[...new Set((legend||[]).map(e=>e.page).filter(Boolean))];
+ for(const lp of lps){const T=await textOf(await pdf.getPage(lp),src.key+':'+lp);
+  for(const t of T){if(t.ocr||t.s.trim()!==tag)continue;const cy=t.y+t.h/2;let best=null,bd=1e9;
+   for(const u of T){if(u===t||u.s.length<12)continue;const dx=u.x-(t.x+t.w),dy=Math.abs(u.y+u.h/2-cy);if(dx<5||dx>300||dy>t.h*1.6)continue;const d=u.y+dx*.01;if(d<bd){bd=d;best=u}}
+   if(best){let w=best.s.split(/\s+-\s+|;|,|\(|\./)[0].trim();w=w.split(/\s+/).slice(0,6).join(' ');if(w.length>3)return w.charAt(0)+w.slice(1).toLowerCase()}}}
+ return '';
+}
 async function autoTakeoff0(force){
  if(src.kind!=='pdf'||!pdf)return;const key=src.key;ocrOK=!!store.get('pmocrdoc:'+key);
  if(!force){const c=store.get(atKey()),lk=store.get('pmlegk:'+key);if(c&&c.v===AUTO_V&&Array.isArray(lk)){ATD=c;atStatus(atSummaryLine());atRefresh();return}}
@@ -1888,7 +1897,7 @@ async function autoTakeoff0(force){
  atRun=(async()=>{try{
   {const cnt=[];for(let n=1;n<=pdf.numPages;n++){const tc=await (await pdf.getPage(n)).getTextContent();cnt.push(tc.items.filter(i=>(i.str||'').trim()).length)}cnt.sort((a,b)=>a-b);const med=cnt[cnt.length>>1];const was=ocrOK;ocrOK=med<150;if(ocrOK!==was)textAllC.clear();store.set('pmocrdoc:'+key,ocrOK)}
   if(ocrOK){const sc=await scanTakeoff(key);if(key!==src.key)return;if(sc){ATD=sc;store.set('pmlegk:'+key,[]);store.set(atKey(),ATD);atStatus(atSummaryLine());return}}
-  RUNL={};const legend=await learnLegend();if(key!==src.key)return;
+  RUNL={};const legWord={};const legend=await learnLegend();if(key!==src.key)return;
   const have=new Set(Object.values(SYM).map(s=>normN(s.n))),lk=[];for(const e of legend){if(!e.img||have.has(normN(e.name)))continue;have.add(normN(e.name));const r={k:e.k,n:e.name,w:+e.w.toFixed(2),h:+e.h.toFixed(2),img:e.img,at:Date.now()};store.set(LSK+e.k,r);lsRegister(r);lk.push(e.k)}store.set('pmlegk:'+key,lk);lsSetCurrent();if(lk.length)toast(`Added ${lk.length} new symbol${lk.length===1?'':'s'} from this plan's legend to the palette.`,5000);
   const codes=await readSchedule();if(codes.length)console.log('AT sched',codes.join(','));const pp=await planPages([...new Set(legend.map(e=>e.page))]),pages={},runs={},unl={};let swH=0;{const hs=[];for(const q of pp){if(!(q.titles||[]).some(t=>/LIGHTING/i.test(t.s)&&/PLAN/i.test(t.s)))continue;const T=await textOf(await pdf.getPage(q.n),key+':'+q.n);for(const t of T){if(t.ocr||t.s.trim()!=='S')continue;const u=T.find(u=>u!==t&&/^[A-Z0-9]{1,2}$/.test(u.s.trim())&&u.h<t.h*.95&&u.x>=t.x+t.w-1.5&&u.x<=t.x+t.w+t.h*.6&&u.y+u.h/2>t.y+t.h*.35&&u.y<t.y+t.h*1.2);if(u)hs.push(t.h)}}if(hs.length>=3){hs.sort((a,b)=>a-b);swH=hs[hs.length>>1]}}const sepKinds=(()=>{const ks=pp.map(q=>sheetKind(q.titles)).filter(Boolean);return ks.some(k=>k.has('lighting')&&!k.has('power'))&&ks.some(k=>!k.has('lighting'))})();const isLt0=ts=>ts&&ts.some(t=>/LIGHTING/i.test(t.s)&&/PLAN/i.test(t.s)),anyLt=pp.some(q=>isLt0(q.titles)),isLt=ts=>anyLt?isLt0(ts):true;let hm=0;
   if(codes.length){const cs=new Set(codes),hc={};for(const q of pp){if(!isLt(q.titles))continue;const T=await textOf(await pdf.getPage(q.n),key+':'+q.n);for(const t of T)if(!t.ocr&&cs.has(t.s.trim())){const k=Math.round(t.h*2)/2;hc[k]=(hc[k]||0)+1}}const e=Object.entries(hc).sort((a,b)=>b[1]-a[1])[0];if(e)hm=+e[0]}
@@ -1900,6 +1909,7 @@ async function autoTakeoff0(force){
    const st=isLt(titles)?schedTags(T,codes,hm):[];const kind=sepKinds?(sheetKind(titles)||new Set(['power'])):null;const lt=T.ocr?[]:legTags(T,legend,kind);const ps=kind&&kind.has('lighting')?plainS(T,swH):[];const fc=!T.ocr&&(!kind||kind.has('special'))?fClassify(P,T,legend):null;if(fc&&fc.out.length)all=all.filter(c=>!fc.names.has(c.name));
    if(ocrDoc)all=all.concat(ocrLights(P,legend,all,km));all.forEach(c=>c.src='vec');const S_=(a,n)=>a.map(c=>(c.src=n,c));all=gfciFix(dedupeM(all.concat(S_(fc&&fc.out.length?fc.out:[],'fc'),S_(st.length?st:boxedTags(P,T).filter(c=>!codes.length||!/^Fixture type /.test(c.name)||codes.includes(c.name.slice(13))),'st'),S_(switchTags(P,T),'sw'),S_(lt,'lt'),S_(ps,'ps'))),T);if(kind)all=all.filter(c=>/^Fixture type/.test(c.name)?kind.has('lighting'):allowed(kind,catOf(c.name)));
    if(!T.ocr&&!demo){try{const r=await runsOf(pg,T);try{{const u1=unlistedCircles(P,all,T).concat(unlistedSyms(P,runsOf.kept,all,T));var uAll=u1.concat(unlistedRepeats(P,all,T,u1))}for(const u0 of uAll){const u=u0.tx!=null?u0:{...u0,tx:txNear(T,u0)};if(u.tx&&T.some(t=>u.tx.includes(t.s.trim())&&t.x+t.w/2>u.x-4&&t.x+t.w/2<u.x+u.w+12&&t.y+t.h/2>u.y-14&&t.y+t.h/2<u.y+u.h+14&&all.some(c=>c.x<t.x+t.w&&c.x+c.w>t.x&&c.y<t.y+t.h&&c.y+c.h>t.y)))continue;{const tg=u.tx&&T.find(t=>t.s.trim()===u.tx&&t.x+t.w/2>u.x-4&&t.x+t.w/2<u.x+u.w+12&&t.y+t.h/2>u.y-14&&t.y+t.h/2<u.y+u.h+14);u.tagH=tg?tg.h:0}u.inside=!!u.tx&&T.some(t=>t.x+t.w/2>u.x&&t.x+t.w/2<u.x+u.w&&t.y+t.h/2>u.y&&t.y+t.h/2<u.y+u.h&&u.tx.includes(t.s.trim()));if(u0.tx==null&&u.tx)u.k+='-'+u.tx;(unl[u.k]=unl[u.k]||[]).push({...u,n,d:demo||inDemo(u,titles)?1:0})}}catch(e){console.warn(e)}if(Object.keys(r).length)runs[n]=Object.fromEntries(Object.entries(r).map(([k,v])=>[k==='Branch circuit'&&kind?'Branch circuit ('+[...kind].join(' / ')+' sheets)':k,Math.round(v)]));await detectScale(n)}catch(e){console.warn(e)}}
+   if(!codes.filter(c=>c!=='EM').length&&all.some(c=>/^Fixture type /.test(c.name)))for(const c of all){const m=c.name.match(/^Fixture type ([A-Z]{1,3}\d?)$/);if(!m)continue;if(!(m[1] in legWord))legWord[m[1]]=await legendWordFor(m[1],legend);if(legWord[m[1]])c.name=legWord[m[1]]}
    pages[n]=all.map(c=>({n:c.name,x:+c.x.toFixed(1),y:+c.y.toFixed(1),w:+c.w.toFixed(1),h:+c.h.toFixed(1),d:demo||inDemo(c,titles)?1:0}))}
   {const allu=Object.values(unl).flat();for(const k of Object.keys(unl)){unl[k]=unl[k].filter(u=>!allu.some(v=>v!==u&&v.n!==u.n&&Math.abs(v.x-u.x)<8&&Math.abs(v.y-u.y)<8));if(!unl[k].length)delete unl[k]}}
   // no readable fixture schedule: circles that carry the same short type letter beside them are fixtures of that type
