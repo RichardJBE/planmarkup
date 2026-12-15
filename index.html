@@ -1080,6 +1080,15 @@ function schedHtml(){if(!ATD||!ATD.sched||!ATD.sched.length)return'<tr><td style
 // one box per device, except fixtures that bring their own (recessed, lay-in, linear, track) and equipment
 function needsBox(n){if(/^From notes:/.test(n))return false;if(/PANEL|DISCONNECT|TRANSFORMER|METER|STARTER|TRACK|RECESS|TROFFER|LAY-?IN|2.?X.?[24]|LINEAR|STRIP|DOWNLIGHT|^Fixture type|Not in legend|CONTROLLER|POWER PACK/i.test(n))return false;
  return /RECEPT|OUTLET|GFCI|GFI|SWITCH|DIMM|DATA|JACK|TELE|PHONE|CATV|\bTV\b|SENSOR|OCCUPANCY|VACANCY|KEY ?PAD|JUNCTION|CARD READER|SCONCE|WALL LIGHT|PENDANT|CEILING MOUNTED|SURFACE MOUNTED LIGHT|CEILING FAN|\bFAN\b|SMOKE|DETECTOR|HORN|STROBE|SPEAKER|PULL|THERMOSTAT|CHIME|BELL|INTERCOM|CAMERA|CCTV|ACCESS POINT|USB|EXIT|EMERGENCY/i.test(n)}
+const BOXK=['Single-gang box','2-gang box','Low-voltage ring (data, phone, TV)','Weatherproof box','Round/octagon box (lights, detectors, J-boxes)','Fan-rated ceiling box'];
+function boxKind(n){if(!needsBox(n))return null;
+ if(/CEILING FAN|PADDLE FAN|\bFAN\b/i.test(n))return BOXK[5];
+ if(/\bWP\b|WEATHER/i.test(n))return BOXK[3];
+ if(/QUAD|DOUBLE DUPLEX|FOURPLEX|2.?GANG|TWO.?GANG/i.test(n))return BOXK[1];
+ if(/DATA|JACK|TELE|PHONE|CATV|\bTV\b/i.test(n))return BOXK[2];
+ if(/CEILING|SMOKE|DETECTOR|CARBON|HORN|STROBE|SPEAKER|CAMERA|CCTV|ACCESS POINT|EXIT|EMERGENCY|PENDANT|SURFACE MOUNTED LIGHT|JUNCTION|SCONCE|WALL LIGHT|CHIME|BELL/i.test(n))return BOXK[4];
+ return BOXK[0]}
+function boxRows(dev){const m={};for(const [n,c] of dev){const k=boxKind(n);if(!k)continue;m[k]=m[k]||{p:0,a:0};m[k].p+=c.p;m[k].a+=c.a}return BOXK.filter(k=>m[k]).map(k=>[k,m[k].p,m[k].a])}
 function boxTotal(dev){let p=0,a=0;for(const [n,c] of dev)if(needsBox(n)){p+=c.p;a+=c.a}return{p,a}}
 function annos(dev){const out=[],cnt=n=>{const d=dev.find(([k])=>k===n);return d?d[1].p+d[1].a:0};
  const sc=(ATD&&ATD.sched||[]).find(x=>/FIXTURE|LUMINAIRE/i.test(x.t)&&/:/.test(x.note||''));
@@ -1097,7 +1106,7 @@ function toRender(){
  const g=toGather(),wf=1+g.waste/100;
  $('toWarn').innerHTML=g.noScale.length?`<div class="towarn">Runs on page ${g.noScale.join(', ')} have no scale, so they are left out. Open the page and set its scale.</div>`:'';
  const sum=k=>g.dev.filter(d=>!/^(Not in legend|From notes:|Fixture type EM$)/.test(d[0])).reduce((a,b)=>a+b[1][k],0);
- $('toDev').innerHTML=g.dev.length?`<tr><th>Device</th><th class="r">On plans</th><th class="r">Added</th><th class="r">Total</th></tr>`+devGroups(g.dev)+`<tr class="sum"><td>Total devices <span style="font-weight:400;color:var(--mute)">(not counting Not in legend, EM tags or callout items)</span></td><td class="r">${sum('p')}</td><td class="r">${sum('a')?'+'+sum('a'):''}</td><td class="r">${sum('p')+sum('a')}</td></tr>`+annos(g.dev).map(a=>`<tr><td colspan="4" style="color:var(--mute);font-size:12.5px">Note: ${esc(a.t)}</td></tr>`).join('')+(()=>{const b=boxTotal(g.dev);return b.p+b.a?`<tr class="sum"><td>Device boxes <span style="font-weight:400;color:var(--mute)">(one per device; recessed, lay-in and strip fixtures and equipment left out)</span></td><td class="r">${b.p}</td><td class="r">${b.a?'+'+b.a:''}</td><td class="r">${b.p+b.a}</td></tr>`:''})():`<tr><td style="color:var(--mute)">${src.kind==='pdf'?(atRun?'Counting…':'No devices found yet.'):'Open the plan PDF and every device on the electrical sheets is counted automatically.'}</td></tr>`;
+ $('toDev').innerHTML=g.dev.length?`<tr><th>Device</th><th class="r">On plans</th><th class="r">Added</th><th class="r">Total</th></tr>`+devGroups(g.dev)+`<tr class="sum"><td>Total devices <span style="font-weight:400;color:var(--mute)">(not counting Not in legend, EM tags or callout items)</span></td><td class="r">${sum('p')}</td><td class="r">${sum('a')?'+'+sum('a'):''}</td><td class="r">${sum('p')+sum('a')}</td></tr>`+annos(g.dev).map(a=>`<tr><td colspan="4" style="color:var(--mute);font-size:12.5px">Note: ${esc(a.t)}</td></tr>`).join('')+(()=>{const b=boxTotal(g.dev);return b.p+b.a?`<tr class="sum"><td>Device boxes <span style="font-weight:400;color:var(--mute)">(one per device; recessed, lay-in and strip fixtures and equipment left out; switches side by side are counted as separate boxes)</span></td><td class="r">${b.p}</td><td class="r">${b.a?'+'+b.a:''}</td><td class="r">${b.p+b.a}</td></tr>`+boxRows(g.dev).map(([k,p,a])=>`<tr><td style="padding-left:22px">${esc(k)}</td><td class="r">${p}</td><td class="r">${a?'+'+a:''}</td><td class="r">${p+a}</td></tr>`).join(''):''})():`<tr><td style="color:var(--mute)">${src.kind==='pdf'?(atRun?'Counting…':'No devices found yet.'):'Open the plan PDF and every device on the electrical sheets is counted automatically.'}</td></tr>`;
  $('toSched').innerHTML=schedHtml();$('toNotes').innerHTML=notesHtml();$('toRuns').innerHTML=g.runs.length?`<tr><th>Run type</th><th class="r">Measured</th><th class="r">With ${g.waste}%</th></tr>`+g.runs.map(([n,f])=>`<tr><td>${esc(n)}</td><td class="r">${Math.round(f)} ft</td><td class="r">${Math.ceil(f*wf*(g.autoR.has(n)?g.route:1))} ft</td></tr>`).join(''):'<tr><td style="color:var(--mute)">No runs measured yet.</td></tr>';
 }
 $('toBtn').onclick=()=>{$('toAuto').textContent=src.kind!=='pdf'?'Open a plan PDF and the count runs automatically.':atMsg;if(src.kind==='pdf'&&!ATD&&!atRun)autoTakeoff(false);$('toWaste').value=store.get('pm:towaste')??10;$('toRoute').value=store.get('pm:toroute')??1;toRender();$('toSheet').classList.add('show')};
@@ -1116,7 +1125,7 @@ async function saveBlob(name,blob){
 const jobName=()=>(src.kind==='pdf'?src.name.replace(/\.pdf$/i,''):'Sample E-101');
 $('toCsv').onclick=()=>{
  const g=toGather(),wf=1+g.waste/100,q=v=>'"'+String(v).replace(/"/g,'""')+'"';
- const rows=[['Section','Item','On plans / measured','Added / with '+g.waste+'% waste','Total','Unit']].concat(g.dev.map(([n,c])=>['Devices',lbl(n),c.p,c.a,c.p+c.a,'ea'])).concat((()=>{const b=boxTotal(g.dev);return b.p+b.a?[['Boxes','Device boxes',b.p,b.a,b.p+b.a,'ea']]:[]})()).concat(g.runs.map(([n,f])=>['Runs',n,Math.round(f),Math.ceil(f*wf),Math.ceil(f*wf),'ft']));
+ const rows=[['Section','Item','On plans / measured','Added / with '+g.waste+'% waste','Total','Unit']].concat(g.dev.map(([n,c])=>['Devices',lbl(n),c.p,c.a,c.p+c.a,'ea'])).concat((()=>{const b=boxTotal(g.dev);return b.p+b.a?[['Boxes','Device boxes (total)',b.p,b.a,b.p+b.a,'ea']].concat(boxRows(g.dev).map(([k,p,a])=>['Boxes',k,p,a,p+a,'ea'])):[]})()).concat(g.runs.map(([n,f])=>['Runs',n,Math.round(f),Math.ceil(f*wf),Math.ceil(f*wf),'ft']));
  saveBlob(('Takeoff_'+jobName()).replace(/[^\w.-]+/g,'-')+'.csv',new Blob([rows.map(r=>r.map(q).join(',')).join('\r\n')],{type:'text/csv'}));
 };
 
@@ -1125,7 +1134,7 @@ const XCAT={lighting:'Lighting',controls:'Controls',power:'Devices',fire:'Fire A
 function roughIns(dev){const sum=re=>dev.filter(([n])=>re.test(n)).reduce((a,[,c])=>a+c.p+c.a,0);const out=[];
  const can=sum(/RECESSED CAN|WAFER|\bCAN\b|CIRCLED R/i);if(can)out.push(['Lighting','Rough In Wafer pan',can]);
  const fan=sum(/CEILING FAN|PADDLE FAN/i);if(fan)out.push(['Lighting','Fan Rated Bar Box',fan]);
- const b=boxTotal(dev);if(b.p+b.a)out.push(['Devices','Device boxes',b.p+b.a]);return out}
+ for(const [k,p,a] of boxRows(dev))if(!/^Fan-rated/.test(k))out.push(['Devices',k,p+a]);return out}
 $('toXlsx').onclick=async()=>{
  try{toast('Building the Excel takeoff…');if(!window.ExcelJS)await loadScript((window.PM_XL&&window.PM_XL.script)||'https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js');
   const g=toGather(),wf=1+g.waste/100,wb=new ExcelJS.Workbook();await wb.xlsx.load(Uint8Array.from(atob(XL_TPL),c=>c.charCodeAt(0)).buffer);
@@ -1147,7 +1156,7 @@ $('toXlsx').onclick=async()=>{
 function toPrintHtml(){
  const g=toGather(),wf=1+g.waste/100,dt=new Date().toLocaleDateString('en-US',{year:'numeric',month:'short',day:'numeric'});
  return `<div class="pp"><h1>Electrical Takeoff - ${esc(jobName())}</h1><div class="meta">Date: ${dt} &nbsp;&nbsp; ${toScope==='page'?'Page '+pageNo+' only':'All pages'} &nbsp;&nbsp; Waste / extra: ${g.waste}%</div>
- <h2>DEVICES</h2><table><thead><tr><th>ITEM</th><th class="r" style="width:14%">ON PLANS</th><th class="r" style="width:14%">ADDED</th><th class="r" style="width:14%">TOTAL</th></tr></thead><tbody>${g.dev.map(([n,c])=>`<tr><td>${esc(lbl(n))}</td><td class="r">${c.p}</td><td class="r">${c.a?'+'+c.a:''}</td><td class="r">${c.p+c.a}</td></tr>`).join('')||'<tr><td>None counted</td><td></td><td></td><td></td></tr>'}${(()=>{const b=boxTotal(g.dev);return b.p+b.a?`<tr><td><b>Device boxes</b> (one per device; recessed, lay-in and strip fixtures and equipment left out)</td><td class="r">${b.p}</td><td class="r">${b.a?'+'+b.a:''}</td><td class="r"><b>${b.p+b.a}</b></td></tr>`:''})()}</tbody></table>
+ <h2>DEVICES</h2><table><thead><tr><th>ITEM</th><th class="r" style="width:14%">ON PLANS</th><th class="r" style="width:14%">ADDED</th><th class="r" style="width:14%">TOTAL</th></tr></thead><tbody>${g.dev.map(([n,c])=>`<tr><td>${esc(lbl(n))}</td><td class="r">${c.p}</td><td class="r">${c.a?'+'+c.a:''}</td><td class="r">${c.p+c.a}</td></tr>`).join('')||'<tr><td>None counted</td><td></td><td></td><td></td></tr>'}${(()=>{const b=boxTotal(g.dev);return b.p+b.a?`<tr><td><b>Device boxes</b> (one per device; recessed, lay-in and strip fixtures and equipment left out)</td><td class="r">${b.p}</td><td class="r">${b.a?'+'+b.a:''}</td><td class="r"><b>${b.p+b.a}</b></td></tr>`+boxRows(g.dev).map(([k,p,a])=>`<tr><td style="padding-left:18px">${esc(k)}</td><td class="r">${p}</td><td class="r">${a?'+'+a:''}</td><td class="r">${p+a}</td></tr>`).join(''):''})()}</tbody></table>
  <h2>RUNS</h2><table><thead><tr><th>RUN TYPE</th><th class="r" style="width:18%">MEASURED</th><th class="r" style="width:18%">WITH ${g.waste}%</th></tr></thead><tbody>${g.runs.map(([n,f])=>`<tr><td>${esc(n)}</td><td class="r">${Math.round(f)} ft</td><td class="r">${Math.ceil(f*wf*(g.autoR.has(n)?g.route:1))} ft</td></tr>`).join('')||'<tr><td>None measured</td><td></td><td></td></tr>'}</tbody></table>
  ${g.noScale.length?`<p>Runs on page ${g.noScale.join(', ')} had no scale and are not included.</p>`:''}</div>`;
 }
@@ -1425,7 +1434,7 @@ $('autoAdd').onclick=()=>{
 Object.defineProperty(window.__pm,"page",{get:()=>pageObj});Object.assign(window.__pm,{scanTakeoff,scanLegend,scanRaster,rasterFind,isScanPage,ocrScan,pageImgScale,unlistedCircles,unlistedSyms,fClassify,legTags,plainS,dedupeM,gfciFix,runsOf,ocrRect,pagePaths,pathsOf,matchExample,txtIndex,textOf,autoTakeoff,learnLegend,vecMatches,autoFrom,shapeMatches,pageRaster,autoList:()=>autoList(),pageText,get autoP(){return autoP}});
 $('autoNames').innerHTML=[...new Set(SYMS.map(s=>s.n).concat(Object.values(TAGN)))].map(n=>`<option value="${esc(n)}">`).join('');
 // ---------- automatic takeoff: learn symbols from the legend, count every electrical plan sheet ----------
-const AUTO_V=57;let ATD=null,atRun=null,atMsg='';
+const AUTO_V=58;let ATD=null,atRun=null,atMsg='';
 const atKey=()=>'pmauto:'+src.key,atxKey=n=>'pmax:'+src.key+':'+n;
 const STOPW=new Set('general purpose wall mounted ceiling device unit or with on off the and for type of a new field configurable sliding'.split(' '));
 function nameToks(n,base){let t=String(n).toLowerCase();if(base)t=t.replace(/\(.*?\)/g,' ');t=t.replace(/[()\/,.]/g,' ').replace(/\b([34])\s*-\s*way\b/g,'$1way').replace(/quadr[au]plex/g,'quad').replace(/audio\s+visual/g,'horn strobe').replace(/notification\s+(device\s+)?visual/g,'strobe').replace(/\bdetection\b/g,'smoke detector');
