@@ -59,7 +59,7 @@ header{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(-
 .sw{width:26px;height:26px;border-radius:50%;border:2px solid transparent;padding:0}
 .sw.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--panel) inset}
 .drawer{width:268px;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
-.drawer.hide{display:none}
+.drawer.hide{display:none} body[data-mode=to] #drawer,body.ntopen #drawer,body[data-mode=to] #palBtn,body.ntopen #palBtn{display:none!important}
 .dhead{padding:10px 12px;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center}
 .dhead input{flex:1;height:40px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);padding:0 10px;font-size:16px}
 .dbody{overflow-y:auto;padding:4px 10px 16px}
@@ -710,14 +710,16 @@ function setTool(t,k){
 }
 // palette: tap to arm, drag to drop
 let pd=null;
-$('palette').addEventListener('pointerdown',e=>{const b=e.target.closest('.sym');if(!b)return;pd={k:b.dataset.k,x:e.clientX,y:e.clientY,id:e.pointerId,moved:false,ghost:null};b.setPointerCapture(e.pointerId)});
+$('palette').addEventListener('pointerdown',e=>{const b=e.target.closest('.sym');if(!b||viewOnly())return;pd={k:b.dataset.k,x:e.clientX,y:e.clientY,id:e.pointerId,moved:false,ghost:null};b.setPointerCapture(e.pointerId)});
 $('palette').addEventListener('pointermove',e=>{if(!pd||e.pointerId!==pd.id)return;if(!pd.moved&&Math.hypot(e.clientX-pd.x,e.clientY-pd.y)>10){pd.moved=true;const g=document.createElement('div');g.className='ghost';g.innerHTML=iconSvg(SYM[pd.k]);document.body.appendChild(g);pd.ghost=g}if(pd.ghost){pd.ghost.style.left=e.clientX+'px';pd.ghost.style.top=e.clientY+'px'}});
 const endPd=e=>{if(!pd||e.pointerId!==pd.id)return;const p=pd;pd=null;if(p.ghost)p.ghost.remove();
  if(!p.moved){if(stamp===p.k)setTool('select');else{noteRecent(p.k);setTool('stamp',p.k)}return}
  const r=vp.getBoundingClientRect();if(e.type==='pointerup'&&e.clientX>r.left&&e.clientX<r.right&&e.clientY>r.top&&e.clientY<r.bottom){const [x,y]=toWorld(e);noteRecent(p.k);place(p.k,x,y);buildPalette($('search').value)}};
 $('palette').addEventListener('pointerup',endPd);$('palette').addEventListener('pointercancel',endPd);
+// Takeoff and Notes are for looking: nothing is placed, dragged or moved there
+const viewOnly=()=>mode==='to'||document.body.classList.contains('ntopen');
 function place(k,x,y){
- const s=SYM[k];if(!s||!ROLES[role].edit)return;{const sn=snapXY(x,y,null);x=sn.x;y=sn.y}checkpoint();let it;
+ const s=SYM[k];if(!s||!ROLES[role].edit||viewOnly())return;{const sn=snapXY(x,y,null);x=sn.x;y=sn.y}checkpoint();let it;
  if(s.shape)it={id:uid(),t:'shape',k:s.shape==='ellipse'?'ellipse':'rect',sk:k,x,y,w:s.w,h:s.h,r:0,c:color,tag:s.tag||''};
  else it={id:uid(),t:'sym',k,x,y,r:0,s:lastSize[k]||(s.img?+(Math.max(s.lw,s.lh)*1.15/40).toFixed(3):.42),c:color,tag:s.tag||''};
  items.push(it);if(tool!=='stamp')selId=it.id;commit();
@@ -733,8 +735,8 @@ vp.addEventListener('pointerdown',e=>{
  const [wx,wy]=toWorld(e);const base={sx:e.clientX,sy:e.clientY,wx,wy,moved:false,tx,ty};
  if(tool==='select'){
   const h=e.target.closest('[data-h]');
-  if(h&&selId){act={...base,m:'handle',h:h.dataset.h,orig:JSON.stringify(byId(selId))};return}
-  const g=e.target.closest('#items [data-id]');
+  if(h&&selId&&!viewOnly()){act={...base,m:'handle',h:h.dataset.h,orig:JSON.stringify(byId(selId))};return}
+  const g=!viewOnly()&&e.target.closest('#items [data-id]');
   if(g){selId=g.dataset.id;refreshProps();renderSel();act={...base,m:'move',orig:JSON.stringify(byId(selId))};return}
   if(selId){selId=null;renderSel()}
   const ai=mode==='to'&&e.target.closest('#autoG [data-ai]');
@@ -1014,9 +1016,9 @@ function setMode(m){
  loadItems();setTool('select');
  hint(m==='to'?'Takeoff: devices are counted automatically (green boxes). Tap a box to leave it out. Totals are under Takeoff summary.':'Markup mode: change order markups.');
 }
-$('modeSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.notes){openNotes();return}$('ntSheet').classList.remove('show');setMode(b.dataset.mode)};
-function openNotes(){$('coSheet').classList.remove('show');$('toSheet').classList.remove('show');$('ntBody').innerHTML=ATD?notesHtml():(src.kind==='pdf'?'<div style="color:var(--mute)">Reading the plan notes… this fills in when the count finishes.</div>':'<div style="color:var(--mute)">Open a plan PDF and its notes show here.</div>');if(src.kind==='pdf'&&!ATD&&!atRun)autoTakeoff(false);$('ntSheet').classList.add('show')}
-$('ntClose').onclick=()=>$('ntSheet').classList.remove('show');
+$('modeSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.notes){openNotes();return}$('ntSheet').classList.remove('show');document.body.classList.remove('ntopen');setMode(b.dataset.mode)};
+function openNotes(){$('coSheet').classList.remove('show');$('toSheet').classList.remove('show');$('ntBody').innerHTML=ATD?notesHtml():(src.kind==='pdf'?'<div style="color:var(--mute)">Reading the plan notes… this fills in when the count finishes.</div>':'<div style="color:var(--mute)">Open a plan PDF and its notes show here.</div>');if(src.kind==='pdf'&&!ATD&&!atRun)autoTakeoff(false);$('ntSheet').classList.add('show');document.body.classList.add('ntopen');if(tool==='stamp')setTool('select')}
+$('ntClose').onclick=()=>{$('ntSheet').classList.remove('show');document.body.classList.remove('ntopen')};
 // runs
 function runTap(x,y){
  if(!ROLES[role].edit)return;
