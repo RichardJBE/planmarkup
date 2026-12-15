@@ -221,7 +221,7 @@ claude-header{--claude-height:40px}
  <div class="brand"><i></i><span>Plan Markup</span></div>
  <div class="grp">
   <button class="btn" id="openBtn" title="Open a plan PDF"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20h16M12 4v11M7 10l5 5 5-5"/></svg><span class="lbl">Open plan PDF</span></button>
-  <input type="file" id="file" accept="application/pdf,.pdf" hidden>
+  <input type="file" id="file" accept="application/pdf,.pdf,image/*,.jpg,.jpeg,.png,.heic,.heif" multiple hidden>
   <span class="fname" id="fname">No plan open</span>
  </div>
  <div class="grp" id="pager">
@@ -258,7 +258,7 @@ claude-header{--claude-height:40px}
    <div class="sheet" id="sheet"><img id="demoImg" alt="Sample electrical plan sheet E-101"><canvas id="base" style="display:none"></canvas><canvas id="detail"></canvas></div>
    <svg id="ov" xmlns="http://www.w3.org/2000/svg"><g id="mkUnder" opacity=".6" style="pointer-events:none"></g><g id="autoG"></g><g id="items"></g><g id="sel"></g><g id="draft"></g></svg>
   </div>
-  <div class="empty" id="emptyState"><div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M12 11v6M9 14l3 3 3-3"/></svg><h3>Open a plan PDF to start</h3><p>Pick the plan set for this job. You can also drag a PDF onto this window.</p><button class="btn" id="emptyOpen">Open plan PDF</button></div></div>
+  <div class="empty" id="emptyState"><div><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M12 11v6M9 14l3 3 3-3"/></svg><h3>Open a plan PDF or photo to start</h3><p>Pick the plan set for this job. You can also drag a PDF onto this window.</p><button class="btn" id="emptyOpen">Open plan PDF</button></div></div>
   <div class="hint" id="hint">Tap a symbol, then tap the plan to place it. Or drag it straight on.</div>
   <div class="modetag">Takeoff mode: count and measure</div>
   <div class="runbar" id="runBar"><b id="runLen">0'-0"</b><input id="runType" list="runTypes" placeholder="Run type, e.g. 3/4 EMT" aria-label="Run type"><datalist id="autoNames"></datalist><datalist id="runTypes"><option value='1/2" EMT'><option value='3/4" EMT'><option value='1" EMT'><option value='1-1/4" EMT'><option value='MC 12/2'><option value='MC 12/3'><option value='MC 10/2'><option value='NM 12/2'><option value='NM 14/2'><option value='Cat6'><option value='Fire alarm cable'><option value='Underground PVC'></datalist><button class="btn" id="runUndo">Undo point</button><button class="btn" id="runCancel">Cancel</button><button class="btn pri" id="runDone">Finish run</button></div>
@@ -597,14 +597,34 @@ async function findESheet(){
  return null;
 }
 function androidSave(name,blob){const r=new FileReader();r.onload=()=>{try{const ok=AndroidBridge.save(name,blob.type||'application/octet-stream',String(r.result).split(',')[1]);toast(ok?'Saved '+name+' to Downloads':'Could not save '+name)}catch(e){toast('Could not save '+name)}};r.readAsDataURL(blob)}
-async function openPdf(file){
+// photos of plans (or several photos at once) become a PDF with one sheet per photo
+const isImg=f=>/^image\//.test(f.type)||/\.(jpe?g|png|heic|heif|webp|gif|bmp)$/i.test(f.name);
+async function openFiles(fs){
+ fs=(fs||[]).filter(Boolean);if(!fs.length)return;
+ const pdfF=fs.find(f=>!isImg(f));if(pdfF){openPdf(pdfF);return}
+ if(!window.PDFLib){toast('The PDF tools did not load. Check the connection and reload.');return}
+ busy(true,'Preparing '+(fs.length>1?fs.length+' photos':fs[0].name)+'…');
+ try{
+  const doc=await PDFLib.PDFDocument.create();
+  for(const f of fs){let bmp;try{bmp=await createImageBitmap(f,{imageOrientation:'from-image'})}catch(e){try{bmp=await createImageBitmap(f)}catch(e2){toast('Could not read '+f.name+'. Save it as JPG and try again.');continue}}
+   const k=Math.min(1,6000/Math.max(bmp.width,bmp.height)),cw=Math.round(bmp.width*k),ch=Math.round(bmp.height*k);
+   const c=document.createElement('canvas');c.width=cw;c.height=ch;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,cw,ch);g.drawImage(bmp,0,0,cw,ch);
+   const blob=await new Promise(r=>c.toBlob(r,'image/jpeg',.9));const img=await doc.embedJpg(new Uint8Array(await blob.arrayBuffer()));
+   // about 150 pixels to the inch, so a phone photo comes out roughly sheet sized
+   const pw=cw*72/150,ph=ch*72/150,pg=doc.addPage([pw,ph]);pg.drawImage(img,{x:0,y:0,width:pw,height:ph})}
+  if(!doc.getPageCount()){busy(false);return}
+  const bytes=await doc.save(),nm=fs.length>1?fs.length+' photos ('+fs[0].name.replace(/\.[^.]+$/,'')+'…).pdf':fs[0].name.replace(/\.[^.]+$/,'')+'.pdf';
+  busy(false);await openPdf(new File([bytes],nm,{type:'application/pdf'}),true);
+ }catch(err){console.error(err);toast('Could not open those photos.');busy(false)}
+}
+async function openPdf(file,photo){
  if(!pdfReady){toast('The PDF reader did not load. Check the connection and reload.');return}
  busy(true,'Opening '+file.name+'…');
  try{
   const buf=new Uint8Array(await file.arrayBuffer());pdfBytes=buf;
   flushSave();if(pdf){try{pdf.destroy()}catch(e){}}
   pdf=await pdfjsLib.getDocument({data:buf.slice()}).promise;
-  src={kind:'pdf',name:file.name,key:file.name+'|'+file.size};
+  src={kind:'pdf',name:file.name,key:file.name+'|'+file.size,photo:!!photo};
   $('fname').textContent=file.name;$('pgof').textContent='of '+pdf.numPages;
   const last=store.get('pm:last:'+src.key);
   await gotoPage(last&&last<=pdf.numPages?last:1);
@@ -647,9 +667,9 @@ async function renderDetail(){
  Object.assign(d.style,{display:'block',left:x0+'px',top:y0+'px',width:(x1-x0)+'px',height:(y1-y0)+'px'});
 }
 $('openBtn').onclick=()=>$('file').click();$('emptyOpen').onclick=()=>$('file').click();
-$('file').onchange=e=>{const f=e.target.files[0];if(f)openPdf(f);e.target.value=''};
+$('file').onchange=e=>{const fs=[...e.target.files];e.target.value='';openFiles(fs)};
 vp.addEventListener('dragover',e=>{if(e.dataTransfer&&[...e.dataTransfer.types].includes('Files'))e.preventDefault()});
-vp.addEventListener('drop',e=>{const f=e.dataTransfer&&e.dataTransfer.files[0];if(f&&/pdf$/i.test(f.name)){e.preventDefault();openPdf(f)}});
+vp.addEventListener('drop',e=>{const fs=e.dataTransfer?[...e.dataTransfer.files]:[];if(fs.length){e.preventDefault();openFiles(fs)}});
 $('prev').onclick=()=>gotoPage(pageNo-1);$('next').onclick=()=>gotoPage(pageNo+1);
 $('pgno').addEventListener('change',()=>gotoPage(+$('pgno').value));
 $('pgno').addEventListener('keydown',e=>{if(e.key==='Enter')$('pgno').blur()});
@@ -1376,7 +1396,10 @@ async function scanTakeoff(key){
  for(const n of scans){atStatus('Reading scanned sheet '+n+' of '+pdf.numPages+' (about a minute a sheet the first time)…');const pg=await pdf.getPage(n),T=await textOf(pg,key+':'+n);const rot=T.rot||0,Sf=T.S||1;info[n]={T,rot,Sf};
   if(!legend.length){const R2=Math.min(Sf,4.2),lg=await scanLegend(pg,T,rot,R2,Sf);if(lg){legend=lg.entries;legPage=n;legBox=lg.box;info[n].r=lg.r;info[n].R2=R2}}}
  const pages={},unlisted=[],seen=new Set();
- if(!legend.length){for(const n of scans)pages[n]=[];return{v:AUTO_V,at:Date.now(),legend:[],pages,sched:[],runs:{},notes:[],wire:null,unlisted,scan:1,noLegend:1}}
+ if(!legend.length){
+  // no printed legend (often a photo of a marked-up plan): count circled symbols by the letter inside, as on house plans
+  if(!src.photo)try{atStatus('No legend found. Looking for circled symbols…');const h=await homeTakeoff(key);if(h&&Object.values(h.pages).some(l=>l&&l.length))return{v:AUTO_V,at:Date.now(),legend:[],pages:h.pages,labels:h.labels,sched:[],runs:{},notes:[],wire:null,unlisted:h.unlisted,home:true}}catch(e){console.warn(e)}
+  for(const n of scans)pages[n]=[];return{v:AUTO_V,at:Date.now(),legend:[],pages,sched:[],runs:{},notes:[],wire:null,unlisted,scan:1,noLegend:1}}
  const uniq=[],skipped=[];for(const e of legend){e.holes=holesOf(i=>e.t[i],e.tw,e.th);if(e.n<150){if(!skipped.includes(e.name))skipped.push(e.name);continue}const k2=e.name+'|'+e.tw+'x'+e.th;if(seen.has(k2))continue;seen.add(k2);uniq.push(e)}
  for(const n of scans){const pg=await pdf.getPage(n),I=info[n],R2=Math.min(I.Sf,4.2);const tx=I.T.map(q=>q.s).join(' ').toUpperCase();if(!/ELECTRIC|LIGHTING|POWER|RECEPT/.test(tx)||(/MECHANICAL|HVAC|PLUMBING|DUCT/.test(tx)&&!/ELECTRICAL PLAN|LIGHTING PLAN|POWER PLAN/.test(tx))){pages[n]=[];continue}atStatus('Finding legend symbols on scanned sheet '+n+'…');await tick();
   const r=I.r&&I.R2===R2?I.r:await scanRaster(pg,I.rot,R2);const items=[];
@@ -1552,7 +1575,7 @@ $('autoAdd').onclick=()=>{
 Object.defineProperty(window.__pm,"page",{get:()=>pageObj});Object.assign(window.__pm,{scanTakeoff,scanLegend,scanRaster,rasterFind,isScanPage,ocrScan,pageImgScale,unlistedCircles,unlistedSyms,fClassify,legTags,plainS,dedupeM,gfciFix,runsOf,ocrRect,pagePaths,pathsOf,matchExample,txtIndex,textOf,autoTakeoff,learnLegend,vecMatches,autoFrom,shapeMatches,pageRaster,autoList:()=>autoList(),pageText,get autoP(){return autoP}});
 $('autoNames').innerHTML=[...new Set(SYMS.map(s=>s.n).concat(Object.values(TAGN)))].map(n=>`<option value="${esc(n)}">`).join('');
 // ---------- automatic takeoff: learn symbols from the legend, count every electrical plan sheet ----------
-const AUTO_V=72;let ATD=null,atRun=null,atMsg='';
+const AUTO_V=77;let ATD=null,atRun=null,atMsg='';
 const atKey=()=>'pmauto:'+src.key,atxKey=n=>'pmax:'+src.key+':'+n;
 const STOPW=new Set('general purpose wall mounted ceiling device unit or with on off the and for type of a new field configurable sliding'.split(' '));
 function nameToks(n,base){let t=String(n).toLowerCase();if(base)t=t.replace(/\(.*?\)/g,' ');t=t.replace(/[()\/,.]/g,' ').replace(/\b([34])\s*-\s*way\b/g,'$1way').replace(/quadr[au]plex/g,'quad').replace(/audio\s+visual/g,'horn strobe').replace(/notification\s+(device\s+)?visual/g,'strobe').replace(/\bdetection\b/g,'smoke detector');
@@ -1989,7 +2012,7 @@ async function homeTakeoff(key){
   if(/^Not in legend/.test(name))unlisted.push({name,count:l.length,pages:[...new Set(l.map(f=>f.n))],w:Math.round(l[0].w),h:Math.round(l[0].h),ex:{n:l[0].n,x:l[0].x,y:l[0].y,w:l[0].w,h:l[0].h}})}
  return Object.keys(pages).length?{pages,labels,unlisted}:null}
 async function scanCircles(pg,n){
- const v1=pg.getViewport({scale:1}),S=Math.min(1.6,Math.sqrt(11e6/(v1.width*v1.height)));const r=await scanRaster(pg,0,S);const {w,h,ink}=r;
+ const v1=pg.getViewport({scale:1}),S=Math.min(1.6,Math.sqrt(11e6/(v1.width*v1.height)));const r=await scanRaster(pg,0,S);r.photo=!!src.photo;const {w,h,ink}=r;
  const lab=new Int32Array(w*h),st=new Int32Array(w*h),out=[];let id=0;const lo=9*S,hi=40*S;
  for(let i=0;i<w*h;i++){if(!ink[i]||lab[i])continue;id++;let sp=0;st[sp++]=i;lab[i]=id;let x0=w,y0=h,x1=0,y1=0,cnt=0,big=false;
   while(sp){const j=st[--sp];const x=j%w,y=(j-x)/w;cnt++;if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;if(x1-x0>hi*1.5||y1-y0>hi*1.5)big=true;
@@ -2002,6 +2025,19 @@ async function scanCircles(pg,n){
   let fill=0,tot=0;for(let yy=Math.round(cy-R*.5);yy<=cy+R*.5;yy++)for(let xx=Math.round(cx-R*.5);xx<=cx+R*.5;xx++){tot++;if(lab[yy*w+xx]===id)fill++}if(fill>tot*.35)continue;
   const a=r.back(x0,y0),b=r.back(x1+1,y1+1),X0=Math.min(a[0],b[0]),Y0=Math.min(a[1],b[1]),D=(Math.abs(b[0]-a[0])+Math.abs(b[1]-a[1]))/2;
   out.push({n,x:X0,y:Y0,w:D,h:D,cx:X0+Math.abs(b[0]-a[0])/2,cy:Y0+Math.abs(b[1]-a[1])/2,scan:1})}
+ // hand-drawn circles often have a wire drawn into them, which joins them to the wire; find those by their round outline instead
+ if(r.photo){const W=w,ink=r.ink,rs=[];for(let R=Math.max(5,Math.round(lo/2));R<=Math.min(24,Math.round(hi/2));R++)rs.push(R);
+  const N=36,cs=[],sn=[...Array(N)].map((_,a)=>Math.sin(a/N*Math.PI*2)),cn=[...Array(N)].map((_,a)=>Math.cos(a/N*Math.PI*2));
+  const at=(x,y)=>x>=0&&y>=0&&x<W&&y<h&&ink[y*W+x];
+  for(let y=Math.round(lo);y<h-lo;y+=2)for(let x=Math.round(lo);x<W-lo;x+=2){
+   for(const R of rs){let on=0,miss=0;const tl=Math.max(1,Math.round(R*.12));for(let a=0;a<N;a++){let hit=false;for(let dr=-tl;dr<=tl&&!hit;dr++){const xx=Math.round(x+cn[a]*(R+dr)),yy=Math.round(y+sn[a]*(R+dr));if(at(xx,yy))hit=true}if(hit)on++;else if(++miss>N*.2)break}
+    if(on<N*.8)continue;
+    // a ring, not a blob or a hatch: just inside and just outside the outline are mostly paper
+    let inn=0,out2=0;for(let a=0;a<N;a+=2){const gi=tl+2,xi=Math.round(x+cn[a]*(R-gi)),yi=Math.round(y+sn[a]*(R-gi)),xo=Math.round(x+cn[a]*(R+gi)),yo=Math.round(y+sn[a]*(R+gi));if(at(xi,yi))inn++;if(at(xo,yo))out2++}
+    if(inn>N*.25||out2>N*.25)continue;cs.push({x,y,R,sc:on});break}}
+  cs.sort((a,b)=>b.sc-a.sc||b.R-a.R);const pick=[];for(const c of cs){if(pick.some(p=>Math.hypot(p.x-c.x,p.y-c.y)<Math.max(p.R,c.R)*1.1))continue;pick.push(c)}
+  for(const c of pick){const a=r.back(c.x-c.R,c.y-c.R),b=r.back(c.x+c.R,c.y+c.R),X0=Math.min(a[0],b[0]),Y0=Math.min(a[1],b[1]),D=(Math.abs(b[0]-a[0])+Math.abs(b[1]-a[1]))/2;
+   if(out.some(o=>Math.hypot(o.cx-(X0+D/2),o.cy-(Y0+D/2))<D*.4))continue;out.push({n,x:X0,y:Y0,w:D,h:D,cx:X0+D/2,cy:Y0+D/2,scan:1})}}
  const keep=out.filter(f=>!out.some(o=>o!==f&&o.w>f.w*1.1&&Math.hypot(o.cx-f.cx,o.cy-f.cy)<o.w*.2));
  return keep.length>300?[]:keep}
 async function homeLegendText(f){
@@ -2036,7 +2072,7 @@ async function homeRead(f){
 }
 function atSummaryLine(){if(!ATD)return'';const ps=Object.keys(ATD.pages);if(!ps.length)return'No electrical plan sheets or symbol legend found, and no circled symbols to count.';let n=0;for(const p of ps)n+=ATD.pages[p].filter(c=>!c.d).length;
  if(ATD.home)return `No legend on this set, so circled symbols were counted and read by their letters: ${n} on page${ps.length>1?'s':''} ${ps.join(', ')}. Check the names before pricing.`;
- if(ATD.scan){if(ATD.noLegend)return'Scanned sheets: no symbol legend found, so nothing was counted automatically. Use the count tools on these sheets.';return `Scanned sheets: counted ${n} devices from ${ATD.legend.length} larger legend symbols.`+(ATD.skipped&&ATD.skipped.length?` Too small to count reliably on this scan, please check by eye: ${ATD.skipped.join(', ')}.`:'')}
+ if(ATD.scan){if(ATD.noLegend)return src.photo?'Photo opened. Hand-drawn marks on photos can\'t be counted automatically yet, so use the count tools on this sheet.':'Scanned sheets: no symbol legend found, so nothing was counted automatically. Use the count tools on these sheets.';return `Scanned sheets: counted ${n} devices from ${ATD.legend.length} larger legend symbols.`+(ATD.skipped&&ATD.skipped.length?` Too small to count reliably on this scan, please check by eye: ${ATD.skipped.join(', ')}.`:'')}
  return `Counted automatically: ${n} devices on ${ps.length===1?'page '+ps[0]:'pages '+ps.join(', ')}, using ${ATD.legend.length} legend symbols plus fixture tags. Demolition plans are skipped.`}
 function atRefresh(){atDraw();if($('toSheet').classList.contains('show'))toRender();coSummary&&0}
 function hlRings(){if(!hlName)return'';const r=[];for(const ly of ['pm:','pmt:'])for(const it of pageItems(pageNo,ly))if(devName(it)===hlName){const [x,y]=center(it);r.push(`<circle cx="${x}" cy="${y}" r="${Math.max(10,14/z)}" fill="#f97316" fill-opacity=".25" stroke="#f97316" stroke-width="${Math.max(2,3/z)}" style="pointer-events:none"/>`)}return r.join('')}
