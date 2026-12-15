@@ -1021,7 +1021,7 @@ $('runDone').onclick=()=>runFinish(true);
 // scale
 const STD_SCALES=[['1/16" = 1\'-0"',72/16],['3/32" = 1\'-0"',72*3/32],['1/8" = 1\'-0"',9],['3/16" = 1\'-0"',72*3/16],['1/4" = 1\'-0"',18],['3/8" = 1\'-0"',27],['1/2" = 1\'-0"',36],['3/4" = 1\'-0"',54],['1" = 1\'-0"',72],['1" = 10\'',7.2],['1" = 20\'',3.6],['1" = 30\'',2.4],['1" = 40\'',1.8]];
 const sdKey=()=>'pmsd:'+src.key,sKey=n=>'pms:'+src.key+':'+n,saKey=n=>'pmsa2:'+src.key+':'+n;
-function scaleFor(n){const o=store.get(sKey(n));if(o&&o.u)return o;const dd=store.get(sdKey());if(dd&&dd.u)return dd;const a=store.get(saKey(n));if(a&&a.u)return a;if(src.kind!=='pdf')return{u:9,src:'auto',label:'1/8" = 1\'-0"'};return null}
+function scaleFor(n){const o=store.get(sKey(n));if(o&&o.u)return o;const dd=store.get(sdKey());if(dd&&dd.u)return dd;const a=store.get(saKey(n));if(a&&a.u)return a;if(a&&src.kind==='pdf'&&pdf){const cnt={};let lab={};for(let i=1;i<=pdf.numPages;i++){if(i===n)continue;const b=store.get(saKey(i));if(b&&b.u){const k=b.u.toFixed(3);cnt[k]=(cnt[k]||0)+1;lab[k]=b.label.replace(/ \(.*$/,'')}}const top=Object.entries(cnt).sort((x,y)=>y[1]-x[1])[0];if(top)return{u:+top[0],src:'auto',label:lab[top[0]]+' (used on the other sheets; none readable on this one)',borrowed:1}}if(src.kind!=='pdf')return{u:9,src:'auto',label:'1/8" = 1\'-0"'};return null}
 // ---- scale reading: every scale label on the sheet with its position, checked against the sheet's own dimension strings
 function normQ(t){return t.replace(/[“”″〃]/g,'"').replace(/[‘’′`´]/g,"'").replace(/''/g,'"')}
 function parseScaleStr(t){t=normQ(t);const out=[];let m;
@@ -1070,6 +1070,33 @@ function dimSamples(TT,S){const out=[];const H=S.H,V=S.V,D=S.D;
   if(L<-1e8||R>1e8)continue;const len=R-L;if(len<t.w)continue;out.push({u:len/ft,x:cx,y:cy,tx:t.x})}
  // drop table columns: lengths listed one under another in a schedule
  return out.filter(d=>out.filter(e=>e!==d&&Math.abs(e.tx-d.tx)<3&&Math.abs(e.y-d.y)<60).length<2)}
+// scans: read dimension strings with OCR and measure their dimension lines in the image
+function dimFeetOCR(t){t=normQ(t).replace(/[Oo]/g,'0').replace(/[Il|]/g,'1').trim();let m=t.match(/^(\d{1,3})\s*'?\s*-\s*(\d{1,2})(?:\s*(\d)\/(\d{1,2}))?\s*"?$/)||t.match(/^(\d{1,3})\s*'\s*(\d{1,2})?\s*"?$/);if(!m)return 0;
+ const ft=+m[1]+(m[2]?+m[2]/12:0)+(m[3]?(+m[3]/+m[4])/12:0);return ft>=3&&ft<=400&&(!m[2]||+m[2]<12)?ft:0}
+async function scanDimScale(pg){const v=pg.getViewport({scale:1}),S=Math.min(3,Math.sqrt(3.2e7/(v.width*v.height)));
+ const c=document.createElement('canvas');c.width=Math.ceil(v.width*S);c.height=Math.ceil(v.height*S);const ctx=c.getContext('2d',{willReadFrequently:true});ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
+ await pg.render({canvasContext:ctx,viewport:pg.getViewport({scale:S})}).promise;const W=c.width,H=c.height,px=ctx.getImageData(0,0,W,H).data,bin=new Uint8Array(W*H);
+ for(let i=0;i<W*H;i++)bin[i]=px[i*4]+px[i*4+1]+px[i*4+2]<384?1:0;
+ const dk=(x,y)=>x>=0&&y>=0&&x<W&&y<H&&bin[y*W+x];
+ const words=[],T=1600,us=[];let done=0;
+ const agreeN=()=>{let bc=0;for(const u of us){const c=us.filter(q=>Math.abs(q/u-1)<.04).length;if(c>bc)bc=c}return bc};
+ const tiles=[];for(let ty=0;ty<H;ty+=T-120)for(let tx=0;tx<W;tx+=T-200)tiles.push([tx,ty]);tiles.sort((a,b)=>Math.hypot(a[0]+T/2-W/2,a[1]+T/2-H/2)-Math.hypot(b[0]+T/2-W/2,b[1]+T/2-H/2));
+ for(const [tx,ty] of tiles){if(agreeN()>=6)break;const fresh=words.length;const tw=Math.min(T,W-tx),th=Math.min(T,H-ty);if(tw<80||th<80)continue;const cc=document.createElement('canvas');cc.width=tw;cc.height=th;cc.getContext('2d').drawImage(c,tx,ty,tw,th,0,0,tw,th);
+  const ws=await ocrRun(()=>ocrCanvas(cc,11));cc.width=cc.height=0;for(const q of ws){if(q.cf<40)continue;const ft=dimFeetOCR(q.s);if(!ft)continue;const w=q.x1-q.x0,h=q.y1-q.y0;if(w<h*1.2)continue;
+   const k=(tx+q.x0)+':'+(ty+q.y0);if(words.some(o=>Math.abs(o.x0-(tx+q.x0))<6&&Math.abs(o.y0-(ty+q.y0))<6))continue;words.push({ft,x0:tx+q.x0,x1:tx+q.x1,y0:ty+q.y0,y1:ty+q.y1,s:q.s})}
+  for(const d of words.slice(fresh))measure(d)}
+ c.width=c.height=0;return us;
+ function measure(d){const h=d.y1-d.y0,cx=(d.x0+d.x1)>>1;let best=null;
+  // the dimension line runs under (or over) the text: find the longest dark row through the text's centre
+  for(let y=Math.round(d.y1+1);y<=Math.min(H-1,d.y1+h*1.6);y++)best=runAt(y,best);
+  for(let y=Math.round(d.y0-1);y>=Math.max(0,d.y0-h*1.6);y--)best=runAt(y,best);
+  function runAt(y,b){if(!dk(cx,y)&&!dk(cx,y+1)&&!dk(cx,y-1))return b;let a=cx,z=cx,gap=0;while(a>0&&gap<3){a--;gap=dk(a,y)?0:gap+1}a+=gap;gap=0;while(z<W-1&&gap<3){z++;gap=dk(z,y)?0:gap+1}z-=gap;return !b||z-a>b.z-b.a?{y,a,z}:b}
+  if(!best||best.z-best.a<(d.x1-d.x0)*1.1)return;const y=best.y,e=Math.max(4,Math.round(h*.45));
+  // stops: extension lines or ticks crossing the line (ink both above and below it)
+  const cross=x=>{let up=0,dn=0;for(let k=3;k<=e;k++){if(dk(x,y-k)||dk(x-1,y-k)||dk(x+1,y-k)||dk(x-k+2,y-k)||dk(x+k-2,y-k))up++;if(dk(x,y+k)||dk(x-1,y+k)||dk(x+1,y+k)||dk(x-k+2,y+k)||dk(x+k-2,y+k))dn++}return up>=e-4&&dn>=e-4};
+  let L=null,R=null;for(let x=Math.round(d.x0)-2;x>=best.a;x--)if(cross(x)){L=x;break}for(let x=Math.round(d.x1)+2;x<=best.z;x++)if(cross(x)){R=x;break}
+  if(L==null)L=best.a;if(R==null)R=best.z;const len=(R-L)/S;if(len<(d.x1-d.x0)/S)return;us.push(len/d.ft)}
+}
 function pickView(views,x,y){if(!views||!views.length)return null;let best=null,bc=1e18;for(const v of views){const dx=v.x-x,dy=v.y-y;let c=Math.hypot(dx,dy);if(dy<-30)c*=3;if(c<bc){bc=c;best=v}}return best}
 function scaleAt(n,x,y){const base=scaleFor(n);if(!base||base.src!=='auto')return base;const a=store.get(saKey(n));if(!a||!a.views||new Set(a.views.map(v=>v.u)).size<2||x==null)return base;const v=pickView(a.views,x,y);return v?{u:v.u*(a.f||1),src:'auto',label:v.label+(a.f&&a.f!==1?' (adjusted to the drawing)':'')}:base}
 function snapStd(u){for(const [l,v] of STD_SCALES.concat([['3" = 1\'-0"',216],['1 1/2" = 1\'-0"',108],['1" = 50\'',72/50],['1" = 60\'',1.2],['1" = 100\'',.72]]))if(Math.abs(u/v-1)<.03)return{u:v,label:l};return null}
@@ -1095,6 +1122,10 @@ async function detectScale(n){
      for(const h of hs)views.push({u:h.u,label:h.label,x:t.x,y:t.y,h:t.h,ocr:1})}
     if(views.length)break}}catch(e){console.warn('title block OCR',e)}
    if(views.length){const v=views[0];res={u:v.u,src:'auto',label:v.label,views:views.map(q=>({u:q.u,label:q.label,x:+q.x.toFixed(1),y:+q.y.toFixed(1)}))}}}
+  // still nothing (or a scan): work it out from the dimension strings in the image
+  if(!res.u&&(TT.ocr||ocrOK||TT.filter(t=>!t.ocr).length<60)){try{const us=(await scanDimScale(pg)).sort((a,b)=>a-b);if(key!==src.key)return;let bu=0,bc=0;for(const u of us){const c=us.filter(q=>Math.abs(q/u-1)<.04).length;if(c>bc){bc=c;bu=u}}
+    if(bc>=3&&bc>=us.length*.35){const grp=us.filter(q=>Math.abs(q/bu-1)<.04),med=grp[grp.length>>1],sn=snapStd(med)||(()=>{for(const [l,v] of STD_SCALES)if(Math.abs(med/v-1)<.06)return{u:v,label:l};return null})();
+     res={u:sn?sn.u:med,src:'auto',label:(sn?sn.label:'about 1" = '+(72/med).toFixed(1)+"'")+' (worked out from '+bc+' dimensions on the sheet)',check:'derived',dims:us.length,agree:bc}}}catch(e){console.warn('scan dims',e)}}
   // check the label against dimension strings drawn on the sheet
   let ds=[];if(!TT.ocr){try{ds=dimSamples(TT,await segsOf(pg,key+':'+n))}catch(e){}}
   if(ds.length>=4){
@@ -1173,10 +1204,10 @@ function annos(dev){const out=[],cnt=n=>{const d=dev.find(([k])=>k===n);return d
  return out}
 function toRender(){
  const sc=scaleFor(pageNo),ov=store.get(sKey(pageNo))||store.get(sdKey()),au=store.get(saKey(pageNo));
- const opts=[['',src.kind!=='pdf'?'Sample sheet: 1/8" = 1\'-0"':au&&au.u?'Read from sheet: '+au.label+(au.check==='confirmed'?' (matches the dimensions)':'')+(au.views&&new Set(au.views.map(v=>v.u)).size>1?' + '+(new Set(au.views.map(v=>v.u)).size-1)+' other view scale(s), used for lengths in those views':''):'Not set']].concat(STD_SCALES.map(([l,u])=>[String(u),l]));if(ov&&ov.src==='cal')opts.push(['cal',ov.label]);
+ const opts=[['',src.kind!=='pdf'?'Sample sheet: 1/8" = 1\'-0"':au&&au.u?'Read from sheet: '+au.label+(au.check==='confirmed'?' (matches the dimensions)':'')+(au.views&&new Set(au.views.map(v=>v.u)).size>1?' + '+(new Set(au.views.map(v=>v.u)).size-1)+' other view scale(s), used for lengths in those views':''):sc&&sc.borrowed?'Read from sheet: '+sc.label:'Not set']].concat(STD_SCALES.map(([l,u])=>[String(u),l]));if(ov&&ov.src==='cal')opts.push(['cal',ov.label]);
  $('toScale').innerHTML=opts.map(([v,l])=>`<option value="${v}">${esc(l)}</option>`).join('');
  $('toScale').value=!ov?'':ov.src==='cal'?'cal':String(ov.u);
- $('toScaleNote').textContent=sc&&sc.u?(src.kind!=='pdf'?'Sample sheet is 1/8" = 1\'-0".':ov?'Set by you. Applies to every page of this plan set.':'Read from the sheet title block. Check it matches the area you are measuring.'):'No scale found on this page. Pick one or calibrate on a known length.';
+ $('toScaleNote').textContent=sc&&sc.u?(src.kind!=='pdf'?'Sample sheet is 1/8" = 1\'-0".':ov?'Set by you. Applies to every page of this plan set.':(sc.check==='derived'?'Worked out from the dimension strings on the sheet.':sc.borrowed?'This sheet has no readable scale, so it uses the one found on the other sheets.':'Read from the sheet. Lengths in each view use that view\'s scale.')):'No scale found on this page. Pick one or calibrate on a known length.';
  document.querySelectorAll('#toScope button').forEach(b=>b.classList.toggle('on',b.dataset.s===toScope));
  const g=toGather(),wf=1+g.waste/100;
  $('toWarn').innerHTML=g.noScale.length?`<div class="towarn">Runs on page ${g.noScale.join(', ')} have no scale, so they are left out. Open the page and set its scale.</div>`:'';
@@ -1509,7 +1540,7 @@ $('autoAdd').onclick=()=>{
 Object.defineProperty(window.__pm,"page",{get:()=>pageObj});Object.assign(window.__pm,{scanTakeoff,scanLegend,scanRaster,rasterFind,isScanPage,ocrScan,pageImgScale,unlistedCircles,unlistedSyms,fClassify,legTags,plainS,dedupeM,gfciFix,runsOf,ocrRect,pagePaths,pathsOf,matchExample,txtIndex,textOf,autoTakeoff,learnLegend,vecMatches,autoFrom,shapeMatches,pageRaster,autoList:()=>autoList(),pageText,get autoP(){return autoP}});
 $('autoNames').innerHTML=[...new Set(SYMS.map(s=>s.n).concat(Object.values(TAGN)))].map(n=>`<option value="${esc(n)}">`).join('');
 // ---------- automatic takeoff: learn symbols from the legend, count every electrical plan sheet ----------
-const AUTO_V=60;let ATD=null,atRun=null,atMsg='';
+const AUTO_V=61;let ATD=null,atRun=null,atMsg='';
 const atKey=()=>'pmauto:'+src.key,atxKey=n=>'pmax:'+src.key+':'+n;
 const STOPW=new Set('general purpose wall mounted ceiling device unit or with on off the and for type of a new field configurable sliding'.split(' '));
 function nameToks(n,base){let t=String(n).toLowerCase();if(base)t=t.replace(/\(.*?\)/g,' ');t=t.replace(/[()\/,.]/g,' ').replace(/\b([34])\s*-\s*way\b/g,'$1way').replace(/quadr[au]plex/g,'quad').replace(/audio\s+visual/g,'horn strobe').replace(/notification\s+(device\s+)?visual/g,'strobe').replace(/\bdetection\b/g,'smoke detector');
