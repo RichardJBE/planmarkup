@@ -288,7 +288,7 @@ claude-header{--claude-height:40px}
 <div class="modal" id="scaleModal"><div class="card"><h4>Set scale from a known length</h4><p>How long is the line you just drew, in real life?</p><div class="scl"><input id="smFt" inputmode="decimal" placeholder="feet" style="width:90px"> ft <input id="smIn" inputmode="decimal" placeholder="in" style="width:70px"> in</div><div class="row"><button class="btn" id="smCancel">Cancel</button><button class="btn pri" id="smOk">Set scale</button></div></div></div>
 <aside class="cosheet" id="ntSheet" aria-label="Notes">
  <div class="cohead"><h3>Notes</h3><button class="btn" id="ntClose">Done</button></div>
- <div class="cobody"><p style="font-size:12.5px;color:var(--mute);margin:0">Notes from the plan sheets that can change what you order (general notes, sheet notes and keynotes), plus symbols the legend doesn't explain.</p><div id="ntBody" style="font-size:13px"></div></div>
+ <div class="cobody"><h4 style="margin:0">Your notes</h4><p style="font-size:12.5px;color:var(--mute);margin:0">The same notes as on the change order. Add or edit them here or there.</p><div class="notes" id="ntNoteList"></div><button class="btn" id="ntAddNote" style="align-self:flex-start">+ New note</button><h4 style="margin:8px 0 0">From the plans</h4><p style="font-size:12.5px;color:var(--mute);margin:0">Notes from the plan sheets that can change what you order (general notes, sheet notes and keynotes), plus symbols the legend doesn't explain.</p><div id="ntBody" style="font-size:13px"></div></div>
 </aside>
 <aside class="cosheet" id="toSheet" aria-label="Takeoff summary">
  <div class="cohead"><h3>Takeoff</h3><button class="btn" id="toXlsx">Excel takeoff</button><button class="btn" id="toCsv">CSV</button><button class="btn" id="toPrint">Print</button><button class="btn" id="toClose">Done</button></div>
@@ -863,12 +863,20 @@ $('coList').addEventListener('click',e=>{const b=e.target.closest('[data-l]');if
 $('coSearch').oninput=coRender;
 $('coOnly').onclick=()=>{coOnly=!coOnly;coRender()};
 $('coCust').oninput=e=>{coS.customer=e.target.value;coSave()};
-function noteRender(focus){const L=coS.notes.length?coS.notes:[''];$('coNoteList').innerHTML=L.map((t,i)=>`<div class="note-row"><span class="dot"></span><input data-n="${i}" value="${esc(t)}" placeholder="Note, e.g. Verify ceiling height in bedroom 2"><button data-rm="${i}" aria-label="Remove note">×</button></div>`).join('');if(focus!=null){const el=$('coNoteList').querySelector(`[data-n="${focus}"]`);if(el)el.focus()}}
+const canNote=()=>!!(ROLES[role]&&ROLES[role].co);
+function noteRender(focus,where){const L=coS.notes.length?coS.notes:[''],ro=!canNote();
+ for(const id of ['coNoteList','ntNoteList']){const el=$(id);if(!el)continue;
+  el.innerHTML=ro&&id==='ntNoteList'?(coS.notes.filter(t=>t.trim()).map(t=>`<div class="note-row"><span class="dot"></span><span>${esc(t)}</span></div>`).join('')||'<div style="color:var(--mute);font-size:13px">No notes yet.</div>'):L.map((t,i)=>`<div class="note-row"><span class="dot"></span><input data-n="${i}" value="${esc(t)}" placeholder="Note, e.g. Verify ceiling height in bedroom 2"><button data-rm="${i}" aria-label="Remove note">×</button></div>`).join('');}
+ $('ntAddNote').style.display=canNote()?'':'none';
+ if(focus!=null){const el=$(where||'coNoteList').querySelector(`[data-n="${focus}"]`);if(el)el.focus()}}
 const noteClean=()=>{coS.notes=coS.notes.map(t=>t.trim()).filter(Boolean)};
-$('coNoteList').addEventListener('input',e=>{const i=e.target.dataset.n;if(i===undefined)return;while(coS.notes.length<=i)coS.notes.push('');coS.notes[i]=e.target.value;store.set(coKey(),{...coS,notes:coS.notes.filter(t=>t.trim())})});
-$('coNoteList').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.n!==undefined){e.preventDefault();const i=+e.target.dataset.n;coS.notes.splice(i+1,0,'');noteRender(i+1)}});
-$('coNoteList').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b)return;coS.notes.splice(+b.dataset.rm,1);noteClean();coSave();noteRender()});
-$('coAddNote').onclick=()=>{noteClean();coS.notes.push('');noteRender(coS.notes.length-1)};
+for(const id of ['coNoteList','ntNoteList']){
+$(id).addEventListener('input',e=>{const i=e.target.dataset.n;if(i===undefined||!canNote())return;while(coS.notes.length<=i)coS.notes.push('');coS.notes[i]=e.target.value;store.set(coKey(),{...coS,notes:coS.notes.filter(t=>t.trim())});coSummary()});
+$(id).addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset.n!==undefined){e.preventDefault();const i=+e.target.dataset.n;coS.notes.splice(i+1,0,'');noteRender(i+1,id)}});
+$(id).addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(!b||!canNote())return;coS.notes.splice(+b.dataset.rm,1);noteClean();coSave();noteRender()});
+}
+$('coAddNote').onclick=()=>{noteClean();coS.notes.push('');noteRender(coS.notes.length-1,'coNoteList')};
+$('ntAddNote').onclick=()=>{if(!canNote())return;noteClean();coS.notes.push('');noteRender(coS.notes.length-1,'ntNoteList')};
 function sigPads(){
  $('coSigs').innerHTML=SIGS.map(([k,n])=>`<div class="sig"><div class="h"><span>${n} signature</span><button data-clr="${k}">Clear</button></div><canvas data-sig="${k}"></canvas></div>`).join('');
  $('coSigs').querySelectorAll('canvas').forEach(c=>{
@@ -1017,7 +1025,7 @@ function setMode(m){
  hint(m==='to'?'Takeoff: devices are counted automatically (green boxes). Tap a box to leave it out. Totals are under Takeoff summary.':'Markup mode: change order markups.');
 }
 $('modeSeg').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.notes){openNotes();return}$('ntSheet').classList.remove('show');document.body.classList.remove('ntopen');setMode(b.dataset.mode)};
-function openNotes(){$('coSheet').classList.remove('show');$('toSheet').classList.remove('show');$('ntBody').innerHTML=ATD?notesHtml():(src.kind==='pdf'?'<div style="color:var(--mute)">Reading the plan notes… this fills in when the count finishes.</div>':'<div style="color:var(--mute)">Open a plan PDF and its notes show here.</div>');if(src.kind==='pdf'&&!ATD&&!atRun)autoTakeoff(false);$('ntSheet').classList.add('show');document.body.classList.add('ntopen');if(tool==='stamp')setTool('select')}
+function openNotes(){$('coSheet').classList.remove('show');if(src.key){coLoad();noteRender()}$('toSheet').classList.remove('show');$('ntBody').innerHTML=ATD?notesHtml():(src.kind==='pdf'?'<div style="color:var(--mute)">Reading the plan notes… this fills in when the count finishes.</div>':'<div style="color:var(--mute)">Open a plan PDF and its notes show here.</div>');if(src.kind==='pdf'&&!ATD&&!atRun)autoTakeoff(false);$('ntSheet').classList.add('show');document.body.classList.add('ntopen');if(tool==='stamp')setTool('select')}
 $('ntClose').onclick=()=>{$('ntSheet').classList.remove('show');document.body.classList.remove('ntopen')};
 // runs
 function runTap(x,y){
