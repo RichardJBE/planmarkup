@@ -468,14 +468,14 @@ function cloudPath(x,y,w,h){
  const edge=(x1,y1,x2,y2)=>{const L=Math.hypot(x2-x1,y2-y1),n=Math.max(1,Math.round(L/b)),r=L/n/2;for(let i=1;i<=n;i++){const px=x1+(x2-x1)*i/n,py=y1+(y2-y1)*i/n;d+=` A${r.toFixed(2)} ${r.toFixed(2)} 0 0 1 ${px.toFixed(2)} ${py.toFixed(2)}`}};
  edge(x,y,x+w,y);edge(x+w,y,x+w,y+h);edge(x+w,y+h,x,y+h);edge(x,y+h,x,y);return d+'Z';
 }
-let lblScale=null;
+let lblScale=null,lblPage=null;function scAt(x,y){const n=lblPage||pageNo;return scaleAt(n,x,y)||lblScale}
 const runLenU=pts=>{let L=0;for(let i=1;i<pts.length;i++)L+=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]);return L};
 function ftIn(ft){if(!(ft>=0))return'?';let f=Math.floor(ft),i=Math.round((ft-f)*12);if(i===12){f++;i=0}return `${f}'-${i}"`}
 function itemSvg(it){
  const c=esc(it.c),id=esc(it.id);
  if(it.t==='auto'){return `<g data-id="${id}"><rect x="${it.x}" y="${it.y}" width="${it.w}" height="${it.h}" fill="${c}" fill-opacity=".14" stroke="${c}" stroke-width="1"/><circle cx="${it.x+it.w}" cy="${it.y}" r="2.6" fill="${c}"/></g>`}
  if(it.t==='run'){const pts=it.pts,d='M'+pts.map(q=>q.join(' ')).join('L');let best=1,bl=-1;for(let i=1;i<pts.length;i++){const l=Math.hypot(pts[i][0]-pts[i-1][0],pts[i][1]-pts[i-1][1]);if(l>bl){bl=l;best=i}}
-  const a=pts[best-1],b=pts[best],mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2,L=runLenU(pts),lbl=(lblScale&&lblScale.u?ftIn(L/lblScale.u):'no scale')+(it.tag?' '+it.tag:''),tw=lbl.length*4.4+8;
+  const a=pts[best-1],b=pts[best],mx=(a[0]+b[0])/2,my=(a[1]+b[1])/2,L=runLenU(pts),scP=scAt(pts[0][0],pts[0][1]),lbl=(scP&&scP.u?ftIn(L/scP.u):'no scale')+(it.tag?' '+it.tag:''),tw=lbl.length*4.4+8;
   return `<g data-id="${id}"><path d="${d}" stroke="transparent" stroke-width="12" fill="none"/><path d="${d}" stroke="${c}" stroke-width="2" fill="none" stroke-linejoin="round" stroke-linecap="round"/>${pts.map(q=>`<circle cx="${q[0]}" cy="${q[1]}" r="2.2" fill="${c}"/>`).join('')}<g transform="translate(${mx} ${my-7})"><rect x="${-tw/2}" y="-7" width="${tw}" height="10" rx="2" fill="#fff" fill-opacity=".92" stroke="${c}" stroke-width=".6"/><text y="0.6" font-size="7" text-anchor="middle" ${F} font-weight="bold" fill="${c}">${esc(lbl)}</text></g></g>`}
  if(it.t==='sym'){const s=SYM[it.k];if(!s)return'';
   return `<g data-id="${id}" color="${c}" transform="translate(${it.x} ${it.y}) rotate(${it.r||0}) scale(${it.s})"><rect x="-21" y="-21" width="42" height="42" fill="transparent" stroke="none"/><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${symBody(s,it.c)}</g>${it.tag?`<text x="15" y="22" font-size="9" ${F} fill="currentColor">${esc(it.tag)}</text>`:''}</g>`}
@@ -483,7 +483,7 @@ function itemSvg(it){
   return `<g data-id="${id}" transform="translate(${it.x} ${it.y}) rotate(${it.r||0})"><g fill="transparent" stroke="${c}" stroke-width="1.6">${body}</g>${it.tag?`<text x="${w/2+3}" y="${-h/2-2}" font-size="8" ${F} fill="${c}">${esc(it.tag)}</text>`:''}</g>`}
  if(it.t==='arc'){const p=`M${it.x1} ${it.y1} Q${it.cx} ${it.cy} ${it.x2} ${it.y2}`;
   return `<g data-id="${id}"><path d="${p}" stroke="transparent" stroke-width="10" fill="none"/><path d="${p}" stroke="${c}" stroke-width="1.5" fill="none" ${it.dash?'stroke-dasharray="6 4"':''} stroke-linecap="round"/>${it.tag?`<text x="${it.cx}" y="${(it.cy+(it.y1+it.y2)/2)/2-3}" font-size="8" text-anchor="middle" ${F} fill="${c}">${esc(it.tag)}</text>`:''}</g>`}
- if(it.t==='dim'){const sc=lblScale||scaleFor(pageNo),L=Math.hypot(it.x2-it.x1,it.y2-it.y1),a=Math.atan2(it.y2-it.y1,it.x2-it.x1),nx=-Math.sin(a)*5,ny=Math.cos(a)*5,mx=(it.x1+it.x2)/2,my=(it.y1+it.y2)/2,lbl=sc&&sc.u?ftIn(L/sc.u):'no scale',tw=lbl.length*5.2+8;let deg=a*180/Math.PI;if(deg>90)deg-=180;if(deg<-90)deg+=180;
+ if(it.t==='dim'){const sc=scAt((it.x1+it.x2)/2,(it.y1+it.y2)/2),L=Math.hypot(it.x2-it.x1,it.y2-it.y1),a=Math.atan2(it.y2-it.y1,it.x2-it.x1),nx=-Math.sin(a)*5,ny=Math.cos(a)*5,mx=(it.x1+it.x2)/2,my=(it.y1+it.y2)/2,lbl=sc&&sc.u?ftIn(L/sc.u):'no scale',tw=lbl.length*5.2+8;let deg=a*180/Math.PI;if(deg>90)deg-=180;if(deg<-90)deg+=180;
   return `<g data-id="${id}"><path d="M${it.x1} ${it.y1}L${it.x2} ${it.y2}" stroke="transparent" stroke-width="12"/><path d="M${it.x1} ${it.y1}L${it.x2} ${it.y2}M${it.x1-nx} ${it.y1-ny}L${it.x1+nx} ${it.y1+ny}M${it.x2-nx} ${it.y2-ny}L${it.x2+nx} ${it.y2+ny}" stroke="${c}" stroke-width="1.3"/><g transform="translate(${mx} ${my}) rotate(${deg})"><rect x="${-tw/2}" y="-15" width="${tw}" height="11" rx="2" fill="#fff" fill-opacity=".9"/><text x="0" y="-6.5" font-size="9" text-anchor="middle" ${F} fill="${c}">${lbl}</text></g></g>`}
  if(it.t==='arrow'){const a=Math.atan2(it.y2-it.y1,it.x2-it.x1),L=9,s=.45;
   const h=`M${it.x2} ${it.y2}L${it.x2-L*Math.cos(a-s)} ${it.y2-L*Math.sin(a-s)}L${it.x2-L*Math.cos(a+s)} ${it.y2-L*Math.sin(a+s)}Z`;
@@ -529,7 +529,7 @@ function showProps(it){
  const canSize=['sym','text','hl'].includes(it.t);
  p.innerHTML=`<h4>${esc(name)}</h4>`+
   (it.t==='text'?`<label>Note text<textarea id="pTxt">${esc(it.txt)}</textarea></label>`:'')+
-  (it.t==='run'?`<div style="font-size:14px">Length <b id="pLen">${lblScale&&lblScale.u?ftIn(runLenU(it.pts)/lblScale.u):'set a scale first'}</b></div>`:'')+
+  (it.t==='run'?`<div style="font-size:14px">Length <b id="pLen">${(()=>{const q=scAt(it.pts[0][0],it.pts[0][1]);return q&&q.u?ftIn(runLenU(it.pts)/q.u):'set a scale first'})()}</b></div>`:'')+
   (canTag?`<label>${it.t==='cloud'?'Delta tag':it.t==='arc'?'Circuit':it.t==='run'?'Run type':'Tag (circuit, fixture type, rating)'}<input id="pTag" ${it.t==='run'?'list="runTypes" ':''}value="${esc(it.tag||'')}" placeholder="${it.t==='arc'?'e.g. LP-1-12':it.t==='run'?'e.g. 3/4 EMT':'e.g. A1, 30cd, LP-1-12'}"></label>`:'')+
   `<div class="row sws">${COLORS.map(([h,n])=>`<button class="sw${it.c===h?' on':''}" data-c="${h}" style="background:${h}" aria-label="${n}"></button>`).join('')}</div>`+
   (canSize||canRot?`<div class="row">${canSize?'<button class="btn" data-a="smaller" aria-label="Smaller">A−</button><button class="btn" data-a="bigger" aria-label="Bigger">A+</button>':''}${canRot?'<button class="btn" data-a="rl" aria-label="Rotate left">⟲ 15°</button><button class="btn" data-a="rr" aria-label="Rotate right">⟳ 15°</button>':''}</div>`:'')+
@@ -758,7 +758,7 @@ function drawDraft(a,wx,wy){
  const c=esc(color),x0=a.wx,y0=a.wy;let o='';
  if(tool==='arc'){const [cx,cy]=ctrlFor(x0,y0,wx,wy);o=`<path d="M${x0} ${y0}Q${cx} ${cy} ${wx} ${wy}" stroke="${c}" stroke-width="1.5" fill="none"/>`}
  else if(tool==='arrow')o=`<path d="M${x0} ${y0}L${wx} ${wy}" stroke="${c}" stroke-width="1.5"/>`;
-  else if(tool==='meas'){const [a1,b1]=measPts(x0,y0,wx,wy);const sc=scaleFor(pageNo);const L=Math.hypot(b1[0]-a1[0],b1[1]-a1[1]);o=`<path d="M${a1[0]} ${a1[1]}L${b1[0]} ${b1[1]}" stroke="${c}" stroke-width="${Math.max(1,1.6/z)}" stroke-dasharray="${6/z} ${3/z}"/><circle cx="${a1[0]}" cy="${a1[1]}" r="${3/z}" fill="${c}"/><circle cx="${b1[0]}" cy="${b1[1]}" r="${3/z}" fill="${c}"/><text x="${(a1[0]+b1[0])/2}" y="${(a1[1]+b1[1])/2-6/z}" font-size="${13/z}" text-anchor="middle" ${F} fill="${c}" stroke="#fff" stroke-width="${3/z}" paint-order="stroke">${sc&&sc.u?ftIn(L/sc.u):'Set a scale first'}</text>`}
+  else if(tool==='meas'){const [a1,b1]=measPts(x0,y0,wx,wy);const sc=scaleAt(pageNo,(a1[0]+b1[0])/2,(a1[1]+b1[1])/2);const L=Math.hypot(b1[0]-a1[0],b1[1]-a1[1]);o=`<path d="M${a1[0]} ${a1[1]}L${b1[0]} ${b1[1]}" stroke="${c}" stroke-width="${Math.max(1,1.6/z)}" stroke-dasharray="${6/z} ${3/z}"/><circle cx="${a1[0]}" cy="${a1[1]}" r="${3/z}" fill="${c}"/><circle cx="${b1[0]}" cy="${b1[1]}" r="${3/z}" fill="${c}"/><text x="${(a1[0]+b1[0])/2}" y="${(a1[1]+b1[1])/2-6/z}" font-size="${13/z}" text-anchor="middle" ${F} fill="${c}" stroke="#fff" stroke-width="${3/z}" paint-order="stroke">${sc&&sc.u?ftIn(L/sc.u):'Set a scale first'}</text>`}
  else if(tool==='auto'){const x=Math.min(x0,wx),y=Math.min(y0,wy),w=Math.abs(wx-x0),h=Math.abs(wy-y0);o=(autoP&&!autoP.areaPick?gDraft.innerHTML.replace(/<rect class="ab"[^>]*>/,''):'')+`<rect class="ab" x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="#f59e0b" stroke-width="${1.5/z}" stroke-dasharray="${6/z} ${3/z}"/>`}
  else if(tool==='cloud'){const x=Math.min(x0,wx),y=Math.min(y0,wy),w=Math.abs(wx-x0),h=Math.abs(wy-y0);if(w>4&&h>4)o=`<path d="${cloudPath(x,y,w,h)}" fill="none" stroke="${c}" stroke-width="1.6"/>`}
  else if(tool==='hl'){a.pts.push([+wx.toFixed(1),+wy.toFixed(1)]);o=`<path d="M${a.pts.map(p=>p.join(' ')).join('L')}" stroke="${c}" stroke-opacity=".35" stroke-width="10" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`}
@@ -772,7 +772,7 @@ function finishDraw(a,wx,wy){
  checkpoint();let it;
  if(tool==='arc'){const [cx,cy]=ctrlFor(x0,y0,wx,wy);it={id:uid(),t:'arc',x1:x0,y1:y0,x2:wx,y2:wy,cx,cy,c:color,dash:false,tag:''}}
  else if(tool==='arrow')it={id:uid(),t:'arrow',x1:x0,y1:y0,x2:wx,y2:wy,c:color};
- else if(tool==='meas'){const [a1,b1]=measPts(x0,y0,wx,wy);it={id:uid(),t:'dim',x1:a1[0],y1:a1[1],x2:b1[0],y2:b1[1],c:color};const sc=scaleFor(pageNo);toast(sc&&sc.u?'Distance: '+ftIn(Math.hypot(b1[0]-a1[0],b1[1]-a1[1])/sc.u):'No scale set for this plan. Set one in Takeoff to get feet and inches.')}
+ else if(tool==='meas'){const [a1,b1]=measPts(x0,y0,wx,wy);it={id:uid(),t:'dim',x1:a1[0],y1:a1[1],x2:b1[0],y2:b1[1],c:color};const sc=scaleAt(pageNo,(a1[0]+b1[0])/2,(a1[1]+b1[1])/2);toast(sc&&sc.u?'Distance: '+ftIn(Math.hypot(b1[0]-a1[0],b1[1]-a1[1])/sc.u):'No scale set for this plan. Set one in Takeoff to get feet and inches.')}
  else if(tool==='cloud'){const w=Math.abs(wx-x0),h=Math.abs(wy-y0);if(w<8||h<8){undoS.pop();return}it={id:uid(),t:'cloud',x:Math.min(x0,wx),y:Math.min(y0,wy),w,h,c:color,tag:deltaTag()}}
  else if(tool==='hl'){if(a.pts.length<2){undoS.pop();return}it={id:uid(),t:'hl',pts:a.pts,c:color,sw:10}}
  if(it){items.push(it);commit()}
@@ -892,9 +892,9 @@ async function addCoPages(out){
 
 // ---------- export ----------
 async function overlayPng(its,pw,ph,pno,ly){
- its=its||items;const W2=pw||W,H2=ph||H,pn=pno||pageNo;const keepS=lblScale;lblScale=scaleFor(pn);const isTo=ly==='pmt:';
+ its=its||items;const W2=pw||W,H2=ph||H,pn=pno||pageNo;const keepS=lblScale,keepP=lblPage;lblScale=scaleFor(pn);lblPage=pn;const isTo=ly==='pmt:';
  const scale=Math.min(3,Math.sqrt(16e6/(W2*H2)));
- const tmp=document.createElement('div');tmp.innerHTML=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W2} ${H2}">${its.map(itemSvg).join('')}</svg>`;lblScale=keepS;const clone=tmp.firstElementChild;
+ const tmp=document.createElement('div');tmp.innerHTML=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W2} ${H2}">${its.map(itemSvg).join('')}</svg>`;lblScale=keepS;lblPage=keepP;const clone=tmp.firstElementChild;
  const no=esc($('coNo').value||'Change order'),pm=esc($('pmName').value),dt=new Date().toLocaleDateString('en-US',{year:'numeric',month:'short',day:'numeric'});
  const line2=`${dt}${pm?' · PM: '+pm:''} · ${esc(src.kind==='pdf'?'Page '+pn:'Sheet E-101')}`;
  const sw=Math.max(170,line2.length*5.4+20);
@@ -1006,13 +1006,13 @@ function runTap(x,y){
 function runDraw(){
  if(!runD){gDraft.innerHTML='';return}const c=esc(color),p=runD.pts;
  gDraft.innerHTML=`<path d="M${p.map(q=>q.join(' ')).join('L')}" stroke="${c}" stroke-width="${Math.max(1.5,2.5/z)}" fill="none" stroke-dasharray="${6/z} ${3/z}" stroke-linejoin="round"/>`+p.map(q=>`<circle cx="${q[0]}" cy="${q[1]}" r="${5/z}" fill="${c}"/>`).join('');
- const sc=scaleFor(pageNo);$('runLen').textContent=sc&&sc.u?ftIn(runLenU(p)/sc.u):'No scale set';
+ const sc=scaleAt(pageNo,p[0][0],p[0][1]);$('runLen').textContent=sc&&sc.u?ftIn(runLenU(p)/sc.u):'No scale set';
 }
 function runFinish(keep){
  const d=runD;const tag=$('runType').value.trim();runReset();
  if(!keep||!d||d.pts.length<2)return;
  checkpoint();lastRunTag=tag;items.push({id:uid(),t:'run',pts:d.pts,c:color,tag});commit();
- const sc=scaleFor(pageNo);toast('Run saved: '+(sc&&sc.u?ftIn(runLenU(d.pts)/sc.u):'set a scale to get its length')+(tag?' of '+tag:''));
+ const sc=scaleAt(pageNo,d.pts[0][0],d.pts[0][1]);toast('Run saved: '+(sc&&sc.u?ftIn(runLenU(d.pts)/sc.u):'set a scale to get its length')+(tag?' of '+tag:''));
 }
 function runReset(){runD=null;if(gDraft)gDraft.innerHTML='';const b=$('runBar');if(b)b.classList.remove('show')}
 $('runUndo').onclick=()=>{if(!runD)return;runD.pts.pop();if(!runD.pts.length)runReset();else runDraw()};
@@ -1020,18 +1020,93 @@ $('runCancel').onclick=()=>runReset();
 $('runDone').onclick=()=>runFinish(true);
 // scale
 const STD_SCALES=[['1/16" = 1\'-0"',72/16],['3/32" = 1\'-0"',72*3/32],['1/8" = 1\'-0"',9],['3/16" = 1\'-0"',72*3/16],['1/4" = 1\'-0"',18],['3/8" = 1\'-0"',27],['1/2" = 1\'-0"',36],['3/4" = 1\'-0"',54],['1" = 1\'-0"',72],['1" = 10\'',7.2],['1" = 20\'',3.6],['1" = 30\'',2.4],['1" = 40\'',1.8]];
-const sdKey=()=>'pmsd:'+src.key,sKey=n=>'pms:'+src.key+':'+n,saKey=n=>'pmsa:'+src.key+':'+n;
+const sdKey=()=>'pmsd:'+src.key,sKey=n=>'pms:'+src.key+':'+n,saKey=n=>'pmsa2:'+src.key+':'+n;
 function scaleFor(n){const o=store.get(sKey(n));if(o&&o.u)return o;const dd=store.get(sdKey());if(dd&&dd.u)return dd;const a=store.get(saKey(n));if(a&&a.u)return a;if(src.kind!=='pdf')return{u:9,src:'auto',label:'1/8" = 1\'-0"'};return null}
+// ---- scale reading: every scale label on the sheet with its position, checked against the sheet's own dimension strings
+function normQ(t){return t.replace(/[“”″〃]/g,'"').replace(/[‘’′`´]/g,"'").replace(/''/g,'"')}
+function parseScaleStr(t){t=normQ(t);const out=[];let m;
+ const A=/(?<![\d\/.])(?:(\d+)(?:\s*-\s*|\s+))?(\d{1,2})\s*\/\s*(\d{1,3})\s*"?\s*[=-]\s*1\s*'\s*-?\s*0?\s*"?/g;
+ while((m=A.exec(t))){const inch=(m[1]?+m[1]:0)+ +m[2]/+m[3];if(inch>0&&inch<=12)out.push({u:72*inch,label:fmtArch(inch),i:m.index})}
+ const B=/(?<![\d\/.-])(\d{1,2}(?:\.\d+)?)\s*"\s*[=-]\s*1\s*'\s*-?\s*0?\s*"?/g;
+ while((m=B.exec(t))){if(out.some(o=>Math.abs(o.i-m.index)<6))continue;const inch=+m[1];if(inch>0&&inch<=12)out.push({u:72*inch,label:fmtArch(inch),i:m.index})}
+ const C=/(?<![\d\/.-])1\s*"\s*=\s*(\d[\d,]*(?:\.\d+)?)\s*'(?:\s*-?\s*0\s*")?/g;
+ while((m=C.exec(t))){const ft=+m[1].replace(/,/g,'');if(ft>1&&ft<=2000)out.push({u:72/ft,label:'1" = '+ft+"'",i:m.index})}
+ if(/FULL\s+SIZE/i.test(t))out.push({u:72*12,label:'Full size',i:t.search(/FULL\s+SIZE/i)});
+ return out}
+function fmtArch(inch){const w=Math.floor(inch+1e-9),f=inch-w;if(f<1e-6)return w+'" = 1\'-0"';for(const d of [2,4,8,16,32,64]){const n=Math.round(f*d);if(Math.abs(n/d-f)<1e-6)return (w?w+' ':'')+n+'/'+d+'" = 1\'-0"'}return inch.toFixed(3)+'" = 1\'-0"'}
+function scaleLabels(TT){const out=[],used=new Set();
+ // join text pieces on the same line so split labels like 1/8" | = | 1'-0" read as one
+ const its=TT.filter(t=>t.w>=t.h*.6||t.s.length<3).slice().sort((a,b)=>a.y-b.y||a.x-b.x);
+ for(let a=0;a<its.length;a++){if(used.has(a))continue;const A=its[a];let str=A.s,x1=A.x+A.w;const grp=[a];
+  for(let b=a+1;b<its.length&&grp.length<8;b++){const B=its[b];if(B.y-A.y>A.h*.6)break;if(Math.abs(B.y-A.y)<A.h*.6&&B.x>=x1-2&&B.x-x1<A.h*2.2){str+=' '+B.s;x1=B.x+B.w;grp.push(b)}}
+  const hits=parseScaleStr(str);if(hits.length){grp.forEach(g=>used.add(g));for(const h of hits)out.push({u:h.u,label:h.label,x:A.x,y:A.y,h:A.h})}}
+ return out}
+const segC=new Map();
+async function segsOf(pg,key){if(segC.has(key))return segC.get(key);
+ const ol=await pg.getOperatorList(),O=pdfjsLib.OPS,v=pg.getViewport({scale:1});const N={[O.moveTo]:2,[O.lineTo]:2,[O.curveTo]:6,[O.curveTo2]:4,[O.curveTo3]:4,[O.closePath]:0};
+ let ctm=[1,0,0,1,0,0];const st=[],H=[],V=[],D=[];
+ for(let i=0;i<ol.fnArray.length;i++){const f=ol.fnArray[i],a=ol.argsArray[i];
+  if(f===O.save)st.push(ctm);else if(f===O.restore)ctm=st.pop()||ctm;else if(f===O.transform)ctm=mulM(ctm,a);
+  else if(f===O.paintFormXObjectBegin){st.push(ctm);if(a&&a[0])ctm=mulM(ctm,a[0])}else if(f===O.paintFormXObjectEnd)ctm=st.pop()||ctm;
+  else if(f===O.constructPath){const M=mulM(v.transform,ctm),T2=(x,y)=>[M[0]*x+M[2]*y+M[4],M[1]*x+M[3]*y+M[5]];let k=0,cur=null;
+   for(const op of a[0]){if(op===O.rectangle){k+=4;cur=null;continue}const n=N[op]??0;
+    if(op===O.moveTo)cur=T2(a[1][k],a[1][k+1]);
+    else if(op===O.lineTo&&cur){const e=T2(a[1][k],a[1][k+1]),dx=e[0]-cur[0],dy=e[1]-cur[1],L=Math.hypot(dx,dy);
+     if(L>.5){if(Math.abs(dy)<.3)H.push({y:(cur[1]+e[1])/2,x0:Math.min(cur[0],e[0]),x1:Math.max(cur[0],e[0])});
+      else if(Math.abs(dx)<.3)V.push({x:(cur[0]+e[0])/2,y0:Math.min(cur[1],e[1]),y1:Math.max(cur[1],e[1])});
+      else if(L<14)D.push({cx:(cur[0]+e[0])/2,cy:(cur[1]+e[1])/2})}
+     cur=e}
+    else if(n)cur=T2(a[1][k+n-2],a[1][k+n-1]);
+    k+=n}}}
+ const r={H,V,D};if(segC.size>6)segC.delete(segC.keys().next().value);segC.set(key,r);return r}
+function dimFeet(t){t=normQ(t).trim();const m=t.match(/^(\d{1,3})\s*'\s*-?\s*(?:(\d{1,2})(?:\s+(\d{1,2})\/(\d{1,2}))?\s*"?)?$/);if(!m)return 0;const ft=+m[1]+(m[2]?+m[2]/12:0)+(m[3]?(+m[3]/+m[4])/12:0);return ft>=2?ft:0}
+// measure each horizontal dimension string between its extension lines or ticks: points per foot
+function dimSamples(TT,S){const out=[];const H=S.H,V=S.V,D=S.D;
+ for(const t of TT){if(t.ocr||t.w<t.h)continue;const ft=dimFeet(t.s);if(!ft)continue;const cx=t.x+t.w/2,cy=t.y+t.h/2;
+  let best=null,bd=1e9;for(const h of H){if(h.x0>cx||h.x1<cx||h.x1-h.x0<t.w*.8)continue;const d=Math.abs(h.y-cy);if(d<=t.h*1.7&&d<bd){bd=d;best=h}}
+  if(!best)continue;const y=best.y;let L=-1e9,R=1e9;
+  for(const v of V){if(v.y0>y+1.2||v.y1<y-1.2||v.x<best.x0-1||v.x>best.x1+1)continue;if(v.x<=t.x+1&&v.x>L)L=v.x;if(v.x>=t.x+t.w-1&&v.x<R)R=v.x}
+  for(const d of D){if(Math.abs(d.cy-y)>2.5||d.cx<best.x0-3||d.cx>best.x1+3)continue;if(d.cx<=t.x+1&&d.cx>L)L=d.cx;if(d.cx>=t.x+t.w-1&&d.cx<R)R=d.cx}
+  if(L<-1e8||R>1e8)continue;const len=R-L;if(len<t.w)continue;out.push({u:len/ft,x:cx,y:cy,tx:t.x})}
+ // drop table columns: lengths listed one under another in a schedule
+ return out.filter(d=>out.filter(e=>e!==d&&Math.abs(e.tx-d.tx)<3&&Math.abs(e.y-d.y)<60).length<2)}
+function pickView(views,x,y){if(!views||!views.length)return null;let best=null,bc=1e18;for(const v of views){const dx=v.x-x,dy=v.y-y;let c=Math.hypot(dx,dy);if(dy<-30)c*=3;if(c<bc){bc=c;best=v}}return best}
+function scaleAt(n,x,y){const base=scaleFor(n);if(!base||base.src!=='auto')return base;const a=store.get(saKey(n));if(!a||!a.views||new Set(a.views.map(v=>v.u)).size<2||x==null)return base;const v=pickView(a.views,x,y);return v?{u:v.u*(a.f||1),src:'auto',label:v.label+(a.f&&a.f!==1?' (adjusted to the drawing)':'')}:base}
+function snapStd(u){for(const [l,v] of STD_SCALES.concat([['3" = 1\'-0"',216],['1 1/2" = 1\'-0"',108],['1" = 50\'',72/50],['1" = 60\'',1.2],['1" = 100\'',.72]]))if(Math.abs(u/v-1)<.03)return{u:v,label:l};return null}
 async function detectScale(n){
  try{if(src.kind!=='pdf'){afterScale();return}if(store.get(saKey(n))){afterScale();return}
   const key=src.key,pg=n===pageNo&&pageObj?pageObj:await pdf.getPage(n),TT=await textOf(pg,key+':'+n);if(key!==src.key)return;
-  const t=TT.map(i=>i.s).join(' ').replace(/[“”″]/g,'"').replace(/[‘’′]/g,"'");
-  const hits={};const add=(label,u)=>{if(u>0)hits[label]=hits[label]||{u,c:0},hits[label].c++};
-  for(const m of t.matchAll(/(?:(\d+)\s*-\s*)?(\d+)\s*\/\s*(\d+)\s*"\s*=\s*1\s*['"]\s*-?\s*0\s*"?/g)){const inch=(m[1]?+m[1]:0)+ +m[2]/+m[3];add(m[0].replace(/\s+/g,' ').trim(),72*inch)}
-  for(const m of t.matchAll(/(?<![\d\/-])(\d+(?:\.\d+)?)\s*"\s*=\s*1\s*'\s*-?\s*0\s*"?/g)){add(m[0].replace(/\s+/g,' ').trim(),72*+m[1])}
-  for(const m of t.matchAll(/(?<![\d\/-])1\s*"\s*=\s*(\d+(?:\.\d+)?)\s*'(?!\s*-?\s*0\s*")/g)){if(+m[1]>1)add(m[0].replace(/\s+/g,' ').trim(),72/+m[1])}
-  const best=Object.entries(hits).sort((a,b)=>b[1].c-a[1].c)[0];
-  store.set(saKey(n),best?{u:best[1].u,src:'auto',label:best[0]}:{u:0,src:'none'});
+  const views=scaleLabels(TT.ocr?TT.map(t=>t.ocr?{...t,s:t.s.replace(/(\d)\s*[\/|]\s*(\d)/g,'$1/$2')}:t):TT);let res={u:0,src:'none'};
+  const cnt={};for(const v of views)cnt[v.u]=(cnt[v.u]||0)+1;
+  const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1]||(+a[0])-(+b[0]))[0];
+  if(top){const v=views.find(q=>q.u==+top[0]);res={u:v.u,src:'auto',label:v.label,views:views.map(q=>({u:q.u,label:q.label,x:+q.x.toFixed(1),y:+q.y.toFixed(1)}))}}
+  // no label in the text layer: read the title block strips (bottom and right edge) with OCR
+  if(!views.length&&(TT.ocr||ocrOK||TT.filter(t=>!t.ocr).length<60)){try{const v=pg.getViewport({scale:1}),W0=v.width,H0=v.height,rects=[];
+   for(let i=0;i<4;i++)rects.push({x:W0*i*.2,y:H0*.85,w:W0*.4,h:H0*.15});for(let i=0;i<3;i++)rects.push({x:W0*.8,y:H0*i/3,w:W0*.2,h:H0/3});
+   for(const r of rects){const S=Math.min(4,Math.sqrt(9e6/(r.w*r.h)));const o=await ocrRect(pg,r,S,true);if(key!==src.key)return;
+    for(const t of o){if(!/sca[l1I|]e|\d\s*["”'']\s*=/i.test(t.s))continue;
+     // the value often comes back as separate pieces to the right of SCALE: join the row
+     const row=o.filter(q=>q===t||(Math.abs((q.y+q.h/2)-(t.y+t.h/2))<Math.max(t.h,q.h)*.9&&q.x>t.x&&q.x-t.x<t.h*40)).sort((a,b)=>a.x-b.x);
+     let q=row.map(z=>z.s).join(' ');const k=q.search(/sca[l1I|]e|\d\s*["”'']\s*=/i);q=q.slice(Math.max(0,k));
+     q=normQ(q).replace(/=\s*'/g,"=1'").replace(/\bV(\d)/g,'1/$1').replace(/(?<=[\d\/="'\-\s])[Il|](?=[\d\/"'\-\s=]|$)/g,'1').replace(/(?<=[-=\s'\d])[Oo](?=["'\s]|$)/g,'0');
+     let hs=parseScaleStr(q);
+     if(!hs.length&&/sca[l1]e/i.test(q)){const m=q.match(/sca[l1]e\s*:?\s*(?:(\d)\s+)?(\d{1,2})\s*\/\s*(\d{1,2})\s*["']/i);if(m){const inch=(m[1]?+m[1]:0)+ +m[2]/+m[3];if(inch>0&&inch<=3)hs=[{u:72*inch,label:fmtArch(inch)}]}
+      const e=q.match(/sca[l1]e\s*:?\s*1\s*"\s*=\s*(\d{2,4})\s*'/i);if(!hs.length&&e)hs=[{u:72/ +e[1],label:'1" = '+e[1]+"'"}]}
+     for(const h of hs)views.push({u:h.u,label:h.label,x:t.x,y:t.y,h:t.h,ocr:1})}
+    if(views.length)break}}catch(e){console.warn('title block OCR',e)}
+   if(views.length){const v=views[0];res={u:v.u,src:'auto',label:v.label,views:views.map(q=>({u:q.u,label:q.label,x:+q.x.toFixed(1),y:+q.y.toFixed(1)}))}}}
+  // check the label against dimension strings drawn on the sheet
+  let ds=[];if(!TT.ocr){try{ds=dimSamples(TT,await segsOf(pg,key+':'+n))}catch(e){}}
+  if(ds.length>=4){
+   const exp=d=>{const v=pickView(res.views,d.x,d.y);return v?v.u:res.u};
+   if(res.u){const rs=ds.map(d=>d.u/exp(d)).sort((a,b)=>a-b);const agree=rs.filter(r=>Math.abs(r-1)<.04).length;
+    let bestF=1,bestC=agree;for(const r of rs){const c=rs.filter(q=>Math.abs(q/r-1)<.03).length;if(c>bestC){bestC=c;bestF=r}}
+    if(bestF!==1&&bestC>=5&&bestC>=rs.length*.5&&bestC>=agree*2){const med=rs.filter(q=>Math.abs(q/bestF-1)<.03);const f=med[Math.floor(med.length/2)];
+     res.f=f;res.u=res.u*f;res.label=res.label+' (adjusted: the dimensions show the sheet is printed at '+Math.round(f*100)+'%)';res.check='adjusted'}
+    else res.check=agree>=3?'confirmed':'unchecked';res.dims=ds.length;res.agree=agree}
+   else{const us=ds.map(d=>d.u).sort((a,b)=>a-b);let bu=0,bc=0;for(const u of us){const c=us.filter(q=>Math.abs(q/u-1)<.03).length;if(c>bc){bc=c;bu=u}}
+    if(bc>=5&&bc>=us.length*.5){const sn=snapStd(bu);res={u:sn?sn.u:bu,src:'auto',label:(sn?sn.label:'1" = '+(72/bu).toFixed(1)+"'")+' (worked out from the dimensions; no scale label found)',check:'derived',dims:ds.length,agree:bc}}}}
+  if(TT.ocr)res.ocr=1;store.set(saKey(n),res);
   afterScale();
  }catch(e){console.warn('scale detect',e)}
 }
@@ -1057,7 +1132,7 @@ function toGather(){
  for(const [n,c] of Object.entries(atCounts(pgs)))add(n,'p',c);
  for(const n of pgs){const its=pageItems(n,'pmt:');const sc=scaleFor(n);
   for(const it of its){const d=devName(it);if(d){add(d,'p',1);continue}
-   if(it.t==='run'){if(!sc||!sc.u){if(!noScale.includes(n))noScale.push(n);continue}const k=it.tag||'Untyped run';runs[k]=(runs[k]||0)+runLenU(it.pts)/sc.u}}
+   if(it.t==='run'){if(!sc||!sc.u){if(!noScale.includes(n))noScale.push(n);continue}const k=it.tag||'Untyped run',sp=scaleAt(n,it.pts[0][0],it.pts[0][1])||sc;runs[k]=(runs[k]||0)+runLenU(it.pts)/sp.u}}
   for(const it of pageItems(n,'pm:')){const d=devName(it);if(d)add(d,'a',1)}
   if(ATD&&ATD.runs&&ATD.runs[n]){if(!sc||!sc.u){if(!noScale.includes(n))noScale.push(n)}else for(const [k,v] of Object.entries(ATD.runs[n])){const kk='Auto: '+k;runs[kk]=(runs[kk]||0)+v/sc.u;autoR.add(kk)}}}
  const waste=Math.max(0,+$('toWaste').value||0);store.set('pm:towaste',waste);
@@ -1098,7 +1173,7 @@ function annos(dev){const out=[],cnt=n=>{const d=dev.find(([k])=>k===n);return d
  return out}
 function toRender(){
  const sc=scaleFor(pageNo),ov=store.get(sKey(pageNo))||store.get(sdKey()),au=store.get(saKey(pageNo));
- const opts=[['',src.kind!=='pdf'?'Sample sheet: 1/8" = 1\'-0"':au&&au.u?'Read from sheet: '+au.label:'Not set']].concat(STD_SCALES.map(([l,u])=>[String(u),l]));if(ov&&ov.src==='cal')opts.push(['cal',ov.label]);
+ const opts=[['',src.kind!=='pdf'?'Sample sheet: 1/8" = 1\'-0"':au&&au.u?'Read from sheet: '+au.label+(au.check==='confirmed'?' (matches the dimensions)':'')+(au.views&&new Set(au.views.map(v=>v.u)).size>1?' + '+(new Set(au.views.map(v=>v.u)).size-1)+' other view scale(s), used for lengths in those views':''):'Not set']].concat(STD_SCALES.map(([l,u])=>[String(u),l]));if(ov&&ov.src==='cal')opts.push(['cal',ov.label]);
  $('toScale').innerHTML=opts.map(([v,l])=>`<option value="${v}">${esc(l)}</option>`).join('');
  $('toScale').value=!ov?'':ov.src==='cal'?'cal':String(ov.u);
  $('toScaleNote').textContent=sc&&sc.u?(src.kind!=='pdf'?'Sample sheet is 1/8" = 1\'-0".':ov?'Set by you. Applies to every page of this plan set.':'Read from the sheet title block. Check it matches the area you are measuring.'):'No scale found on this page. Pick one or calibrate on a known length.';
@@ -1186,11 +1261,11 @@ function loadScript(u){return new Promise((ok,no)=>{const s=document.createEleme
 async function ocrWorker(){if(ocrW)return ocrW;const cfg=window.PM_OCR||{};if(!window.Tesseract)await loadScript(cfg.script||'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js');ocrW=await Tesseract.createWorker('eng',1,cfg.opts||{});await ocrW.setParameters({tessedit_pageseg_mode:'11'});return ocrW}
 function ocrRun(fn){const p=ocrQ.then(fn,fn);ocrQ=p.catch(()=>{});return p}
 const realStart=ws=>{const i=ws.findIndex(w=>/[A-Z]{3,}/.test(w.text));return i<0?null:ws.slice(i)};
-async function ocrRect(pg,rect,S){
+async function ocrRect(pg,rect,S,raw){
  return ocrRun(async()=>{const w=await ocrWorker(),c=document.createElement('canvas');c.width=Math.ceil(rect.w*S);c.height=Math.ceil(rect.h*S);const ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,c.width,c.height);
   await pg.render({canvasContext:ctx,viewport:pg.getViewport({scale:S}),transform:[1,0,0,1,-rect.x*S,-rect.y*S]}).promise;
   const {data}=await w.recognize(c,{},{blocks:true});const out=[];
-  for(const b of data.blocks||[])for(const p of b.paragraphs)for(const l of p.lines){const ws=realStart(l.words||[]);if(!ws)continue;const x0=Math.min(...ws.map(q=>q.bbox.x0)),y0=Math.min(...ws.map(q=>q.bbox.y0)),x1=Math.max(...ws.map(q=>q.bbox.x1)),y1=Math.max(...ws.map(q=>q.bbox.y1));
+  for(const b of data.blocks||[])for(const p of b.paragraphs)for(const l of p.lines){const ws=raw?(l.words||[]):realStart(l.words||[]);if(!ws||!ws.length)continue;const x0=Math.min(...ws.map(q=>q.bbox.x0)),y0=Math.min(...ws.map(q=>q.bbox.y0)),x1=Math.max(...ws.map(q=>q.bbox.x1)),y1=Math.max(...ws.map(q=>q.bbox.y1));
    out.push({s:ws.map(q=>q.text).join(' ').trim(),x:rect.x+x0/S,y:rect.y+y0/S,w:(x1-x0)/S,h:(y1-y0)/S,ocr:1})}
   c.width=c.height=0;return out});
 }
@@ -1434,7 +1509,7 @@ $('autoAdd').onclick=()=>{
 Object.defineProperty(window.__pm,"page",{get:()=>pageObj});Object.assign(window.__pm,{scanTakeoff,scanLegend,scanRaster,rasterFind,isScanPage,ocrScan,pageImgScale,unlistedCircles,unlistedSyms,fClassify,legTags,plainS,dedupeM,gfciFix,runsOf,ocrRect,pagePaths,pathsOf,matchExample,txtIndex,textOf,autoTakeoff,learnLegend,vecMatches,autoFrom,shapeMatches,pageRaster,autoList:()=>autoList(),pageText,get autoP(){return autoP}});
 $('autoNames').innerHTML=[...new Set(SYMS.map(s=>s.n).concat(Object.values(TAGN)))].map(n=>`<option value="${esc(n)}">`).join('');
 // ---------- automatic takeoff: learn symbols from the legend, count every electrical plan sheet ----------
-const AUTO_V=58;let ATD=null,atRun=null,atMsg='';
+const AUTO_V=60;let ATD=null,atRun=null,atMsg='';
 const atKey=()=>'pmauto:'+src.key,atxKey=n=>'pmax:'+src.key+':'+n;
 const STOPW=new Set('general purpose wall mounted ceiling device unit or with on off the and for type of a new field configurable sliding'.split(' '));
 function nameToks(n,base){let t=String(n).toLowerCase();if(base)t=t.replace(/\(.*?\)/g,' ');t=t.replace(/[()\/,.]/g,' ').replace(/\b([34])\s*-\s*way\b/g,'$1way').replace(/quadr[au]plex/g,'quad').replace(/audio\s+visual/g,'horn strobe').replace(/notification\s+(device\s+)?visual/g,'strobe').replace(/\bdetection\b/g,'smoke detector');
@@ -1751,7 +1826,10 @@ function gfciFix(all,T){
 function dedupeM(all){const out=[];all.sort((a,b)=>b.np-a.np||b.sc-a.sc);for(const c of all){const ar=c.w*c.h||1;if(out.some(o=>{const ix=Math.max(0,Math.min(o.x+o.w,c.x+c.w)-Math.max(o.x,c.x)),iy=Math.max(0,Math.min(o.y+o.h,c.y+c.h)-Math.max(o.y,c.y));if(o.tag&&c.tag&&o.name!==c.name&&Math.hypot(o.x+o.w/2-c.x-c.w/2,o.y+o.h/2-c.y-c.h/2)>3)return false;if(o.tag&&c.tag&&o.name===c.name&&Math.hypot(o.x-c.x,o.y-c.y)>2)return false;return ix*iy/Math.min(ar,o.w*o.h||1)>.4}))continue;out.push(c)}return out}
 function inDemo(c,titles){const cx=c.x+c.w/2,cy=c.y+c.h/2;let best=null,bd=1e9;for(const t of titles){if(t.y+(t.h||0)<cy)continue;const d=Math.max(0,t.y-cy)+.3*Math.max(0,Math.abs(t.x+(t.w||0)/2-cx)-400);if(d<bd){bd=d;best=t}}return !!best&&/DEMO|REMOVAL/i.test(best.s)}
 function atStatus(m){atMsg=m;const e=$('toAuto');if(e)e.textContent=m}
-async function autoTakeoff(force){
+async function autoTakeoff(force){const k0=src.key;const r=await autoTakeoff0(force);
+ if(ocrOK&&src.key===k0&&pdf){for(let n=1;n<=pdf.numPages;n++){const a=store.get(saKey(n));if(!a||(a.src==='none'&&!a.ocr)){store.set(saKey(n),null);await detectScale(n)}}}
+ return r}
+async function autoTakeoff0(force){
  if(src.kind!=='pdf'||!pdf)return;const key=src.key;ocrOK=!!store.get('pmocrdoc:'+key);
  if(!force){const c=store.get(atKey()),lk=store.get('pmlegk:'+key);if(c&&c.v===AUTO_V&&Array.isArray(lk)){ATD=c;atStatus(atSummaryLine());atRefresh();return}}
  if(atRun)return atRun;
