@@ -59,7 +59,7 @@ header{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(-
 .sw{width:26px;height:26px;border-radius:50%;border:2px solid transparent;padding:0}
 .sw.on{border-color:var(--ink);box-shadow:0 0 0 2px var(--panel) inset}
 .drawer{width:268px;background:var(--panel);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
-.drawer.hide{display:none} body[data-mode=to] #drawer,body.ntopen #drawer,body[data-mode=to] #palBtn,body.ntopen #palBtn{display:none!important}
+.drawer.hide{display:none} body[data-mode=to] #drawer,body.ntopen #drawer,body[data-mode=to] #palBtn,body.ntopen #palBtn{display:none!important} body:not([data-role=crew]):not([data-role=office])[data-mode=to] .main,body.ntopen:not([data-role=crew]):not([data-role=office]) .main,body:not([data-role=crew]):not([data-role=office]) .main:has(#drawer.hide){grid-template-columns:64px 1fr}
 .dhead{padding:10px 12px;border-bottom:1px solid var(--line);display:flex;gap:8px;align-items:center}
 .dhead input{flex:1;height:40px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);padding:0 10px;font-size:16px}
 .dbody{overflow-y:auto;padding:4px 10px 16px}
