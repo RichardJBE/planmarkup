@@ -1417,7 +1417,17 @@ async function pathsOf(pg,key){
    const q=[T(x0,y0),T(x1,y1),T(x0,y1),T(x1,y0)],X0=Math.min(q[0][0],q[1][0],q[2][0],q[3][0]),X1=Math.max(q[0][0],q[1][0],q[2][0],q[3][0]),Y0=Math.min(q[0][1],q[1][1],q[2][1],q[3][1]),Y1=Math.max(q[0][1],q[1][1],q[2][1],q[3][1]);
    if(X1-X0>300||Y1-Y0>300)continue;
    const sg=ops.join(','),p={sig:sg,cls:sigCls(sg),x0:X0,y0:Y0,x1:X1,y1:Y1,cx:(X0+X1)/2,cy:(Y0+Y1)/2,w:X1-X0,h:Y1-Y0};paths.push(p);
-   const gk=Math.floor(p.cx/CELL)+':'+Math.floor(p.cy/CELL);(grid.get(gk)||grid.set(gk,[]).get(gk)).push(p)}}
+  }}
+ // a short line drawn as two touching pieces (common where a symbol's stem crosses a circle) is one line
+ const mergeShort=(hz)=>{const L=paths.filter(p=>p.cls==='L1'&&(hz?p.h<.6&&p.w>0:p.w<.6&&p.h>0)&&Math.max(p.w,p.h)<20);
+  L.sort((a,b)=>hz?(Math.round(a.cy*2)-Math.round(b.cy*2)||a.x0-b.x0):(Math.round(a.cx*2)-Math.round(b.cx*2)||a.y0-b.y0));
+  const drop=new Set();let cur=null;const C=paths.filter(q=>q.cls==='C'&&Math.max(q.w,q.h)<30);
+  const onCircle=(x,y)=>C.some(q=>x>=q.x0-.8&&x<=q.x1+.8&&y>=q.y0-.8&&y<=q.y1+.8&&(Math.abs(x-q.x0)<.8||Math.abs(x-q.x1)<.8||Math.abs(y-q.y0)<.8||Math.abs(y-q.y1)<.8));
+  for(const p of L){if(cur&&(hz?Math.abs(cur.cy-p.cy)<.4&&p.x0-cur.x1<.6&&p.x0>=cur.x0:Math.abs(cur.cx-p.cx)<.4&&p.y0-cur.y1<.6&&p.y0>=cur.y0)&&(hz?Math.max(cur.x1,p.x1)-cur.x0:Math.max(cur.y1,p.y1)-cur.y0)<25&&(hz?onCircle(p.x0,p.cy):onCircle(p.cx,p.y0))){
+    if(hz){cur.x1=Math.max(cur.x1,p.x1);cur.w=cur.x1-cur.x0;cur.cx=(cur.x0+cur.x1)/2}else{cur.y1=Math.max(cur.y1,p.y1);cur.h=cur.y1-cur.y0;cur.cy=(cur.y0+cur.y1)/2}drop.add(p)}else cur=p}
+  return drop};
+ const dr=new Set([...mergeShort(true),...mergeShort(false)]);if(dr.size){let w=0;for(let i=0;i<paths.length;i++)if(!dr.has(paths[i]))paths[w++]=paths[i];paths.length=w}
+ for(const p of paths){const gk=Math.floor(p.cx/CELL)+':'+Math.floor(p.cy/CELL);(grid.get(gk)||grid.set(gk,[]).get(gk)).push(p)}
  let img=0,np=0;for(const f of ol.fnArray){if(f===O.paintImageXObject||f===O.paintImageMaskXObject||f===O.paintInlineImageXObject)img++;else if(f===O.constructPath)np++}
  const r={paths,grid,CELL,img,np};if(pathC.size>6)pathC.delete(pathC.keys().next().value);pathC.set(key,r);return r;
 }
@@ -1448,7 +1458,9 @@ function matchExample(E,Et,tgt,opt={}){
  const dimOk=(w,h,W2,H2)=>Math.abs(w-W2)<=Math.max(.8,W2*.12)&&Math.abs(h-H2)<=Math.max(.8,H2*.12);
  const near=(x,y,r)=>{const out=[];const gx=Math.floor(x/CELL),gy=Math.floor(y/CELL),k=Math.ceil(r/CELL);for(let i=-k;i<=k;i++)for(let j=-k;j<=k;j++){const l=grid.get((gx+i)+':'+(gy+j));if(l)for(const p of l)if(Math.abs(p.cx-x)<=r&&Math.abs(p.cy-y)<=r)out.push(p)}return out};
  const nearT=(x,y,s,r)=>{const gx=Math.floor(x/CELL),gy=Math.floor(y/CELL);for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const l=tg.get((gx+i)+':'+(gy+j));if(l)for(const t of l)if(t.s===s&&Math.hypot(t.x+t.w/2-x,t.y+t.h/2-y)<=r)return true}return false};
- const hitsAt=(q,ti,k)=>{const sw=XSW[ti],tl=tol*k;return parts.map(r=>{let [ex,ey]=XF[ti](r.dx,r.dy);ex*=k;ey*=k;if(r.t)return nearT(q.cx+ex,q.cy+ey,r.s,Math.max(3,tl));const rw=(sw?r.h:r.w)*k,rh=(sw?r.w:r.h)*k;const ex2=Math.max(r.w,r.h)<asz*.5;return near(q.cx+ex,q.cy+ey,tl).some(p=>(ex2?p.sig===r.sig:p.cls===r.cls)&&dimOk(p.w,p.h,rw,rh))})};
+ const hitsAt=(q,ti,k)=>{const sw=XSW[ti],tl=tol*k;return parts.map(r=>{let [ex,ey]=XF[ti](r.dx,r.dy);ex*=k;ey*=k;if(r.t)return nearT(q.cx+ex,q.cy+ey,r.s,Math.max(3,tl));const rw=(sw?r.h:r.w)*k,rh=(sw?r.w:r.h)*k;const ex2=Math.max(r.w,r.h)<asz*.5;return near(q.cx+ex,q.cy+ey,tl).some(p=>(ex2?p.sig===r.sig:p.cls===r.cls)&&dimOk(p.w,p.h,rw,rh)&&(p.cls!=='L1'||freeLine(p)))})};
+ // a short straight line in a symbol ends on its own; a piece of a longer wall or circuit line runs on into the next segment
+ const freeLine=p=>{const hz=p.h<.6,vt=p.w<.6;if(!hz&&!vt)return true;const L=Math.max(p.w,p.h);for(const e of [[p.x0,p.y0],[p.x1,p.y1]])for(const o of near(e[0],e[1],L/2+2)){if(o===p)continue;if(hz&&o.h<.6&&Math.abs(o.cy-p.cy)<.6&&(Math.abs(o.x1-p.x0)<1||Math.abs(o.x0-p.x1)<1))return false;if(vt&&o.w<.6&&Math.abs(o.cx-p.cx)<.6&&(Math.abs(o.y1-p.y0)<1||Math.abs(o.y0-p.y1)<1))return false}return true};
  const scOf=q=>opt.scale?Math.max(q.w,q.h)/asz:1,kr=opt.kr||[.55,1.8],okS=k=>!opt.scale||(k>kr[0]&&k<kr[1]);
  const acl=anc.cls||sigCls(anc.sig);const anchors=paths.filter(q=>{if(q.cls!==acl)return false;const k=scOf(q);if(!okS(k))return false;return dimOk(q.w,q.h,anc.w*k,anc.h*k)||dimOk(q.w,q.h,anc.h*k,anc.w*k)});
  const res=anchors.map(q=>{const k=scOf(q);let bh=null,bt=0,bn=-1;for(let ti=0;ti<8;ti++){const sw=XSW[ti];if(!(sw?dimOk(q.w,q.h,anc.h*k,anc.w*k):dimOk(q.w,q.h,anc.w*k,anc.h*k)))continue;const h=hitsAt(q,ti,k),n=h.filter(Boolean).length;if(n>bn){bn=n;bh=h;bt=ti}if(n===parts.length)break}return{q,h:bh||[],ti:bt,k}});
@@ -1540,7 +1552,7 @@ $('autoAdd').onclick=()=>{
 Object.defineProperty(window.__pm,"page",{get:()=>pageObj});Object.assign(window.__pm,{scanTakeoff,scanLegend,scanRaster,rasterFind,isScanPage,ocrScan,pageImgScale,unlistedCircles,unlistedSyms,fClassify,legTags,plainS,dedupeM,gfciFix,runsOf,ocrRect,pagePaths,pathsOf,matchExample,txtIndex,textOf,autoTakeoff,learnLegend,vecMatches,autoFrom,shapeMatches,pageRaster,autoList:()=>autoList(),pageText,get autoP(){return autoP}});
 $('autoNames').innerHTML=[...new Set(SYMS.map(s=>s.n).concat(Object.values(TAGN)))].map(n=>`<option value="${esc(n)}">`).join('');
 // ---------- automatic takeoff: learn symbols from the legend, count every electrical plan sheet ----------
-const AUTO_V=61;let ATD=null,atRun=null,atMsg='';
+const AUTO_V=68;let ATD=null,atRun=null,atMsg='';
 const atKey=()=>'pmauto:'+src.key,atxKey=n=>'pmax:'+src.key+':'+n;
 const STOPW=new Set('general purpose wall mounted ceiling device unit or with on off the and for type of a new field configurable sliding'.split(' '));
 function nameToks(n,base){let t=String(n).toLowerCase();if(base)t=t.replace(/\(.*?\)/g,' ');t=t.replace(/[()\/,.]/g,' ').replace(/\b([34])\s*-\s*way\b/g,'$1way').replace(/quadr[au]plex/g,'quad').replace(/audio\s+visual/g,'horn strobe').replace(/notification\s+(device\s+)?visual/g,'strobe').replace(/\bdetection\b/g,'smoke detector');
@@ -1570,11 +1582,14 @@ async function learnLegend(){
    let xa=ti.x-40,xb=ti.x+220,yb=ti.y+1400;
    if(ti.col){xa=ti.x-6;const nc=titles.find(o=>o.col&&o.x>ti.x);xb=Math.min(ti.x+80,nc?nc.x-4:1e9);yb=1e9}
    if(ti.ocr&&!T.hi){atStatus('Reading the legend closely… page '+n);const v=pg.getViewport({scale:1}),rc={x:Math.max(0,ti.x-80),y:ti.y,w:Math.min(v.width*.34,v.width-Math.max(0,ti.x-80)),h:v.height*.95-ti.y};try{const hi=await ocrRect(pg,rc,2.6);T=T.filter(t=>!(t.ocr&&t.x>=rc.x&&t.x<=rc.x+rc.w&&t.y>=rc.y&&t.y<=rc.y+rc.h)).concat(hi)}catch(e){console.warn(e)}}
-   let desc=T.filter(t=>t.s.length>(ti.col?3:10)&&t.x>xa&&t.x<xb&&t.y>ti.y+5&&t.y<yb);
-   if(!ti.col){const mc=a=>{const c={};for(const d of a){const k=Math.round(d.x/2);c[k]=(c[k]||0)+1}return Math.max(0,...Object.values(c))};if(mc(desc)<5){const d2=T.filter(t=>t.s.length>10&&t.x>ti.x-450&&t.x<ti.x+450&&t.y>ti.y+5&&t.y<yb);if(mc(d2)>mc(desc))desc=d2}}const cnt={};for(const d of desc){const k=Math.round(d.x/2);cnt[k]=(cnt[k]||0)+1}
+   let desc=T.filter(t=>t.s.length>(ti.col?3:10)&&t.x>xa&&t.x<xb&&t.y>ti.y+5&&t.y<yb),hdr=0;
+   if(!ti.col){const mc=a=>{const c={};for(const d of a){const k=Math.round(d.x/2);c[k]=(c[k]||0)+1}return Math.max(0,...Object.values(c))};const hx=T.filter(t=>/^SYMBOLS?$/i.test(t.s.trim())&&t.y>ti.y&&t.y-ti.y<90).map(t=>t.x);
+    if(hx.length>=2){hdr=1;desc=T.filter(t=>t.s.length>10&&t.x>Math.min(...hx)-60&&t.x<Math.max(...hx)+900&&t.y>ti.y+5&&t.y<yb).map(t=>({...t,x:t.x}));const bx={};for(const d of desc){const k=Math.round(d.x/8);bx[k]=(bx[k]||[]).concat([d.x])}for(const d of desc){const a=bx[Math.round(d.x/8)];if(a.length>=4){const m=a.slice().sort((p,q)=>p-q)[a.length>>1];if(Math.abs(d.x-m)<6)d.x=m}}}
+    else if(mc(desc)<5){const d2=T.filter(t=>t.s.length>10&&t.x>ti.x-450&&t.x<ti.x+450&&t.y>ti.y+5&&t.y<yb);if(mc(d2)>mc(desc))desc=d2}}const cnt={};for(const d of desc){const k=Math.round(d.x/2);cnt[k]=(cnt[k]||0)+1}
    const tops=Object.entries(cnt).sort((a,b)=>b[1]-a[1]);if(!tops.length)continue;const dxs=[+tops[0][0]*2];if(!ti.col)for(const [k,c] of tops.slice(1))if(c>=4&&dxs.every(x=>Math.abs(x-k*2)>40))dxs.push(+k*2);
    for(const dx of dxs){
-   const lines=desc.filter(d=>ti.col?d.x>dx-4&&d.x<xb:Math.abs(d.x-dx)<4).sort((a,b)=>a.y-b.y);if(!lines.length)continue;
+   let lines=desc.filter(d=>ti.col?d.x>dx-4&&d.x<xb:Math.abs(d.x-dx)<4).sort((a,b)=>a.y-b.y);if(!lines.length)continue;
+   if(hdr){const gs=lines.slice(1).map((l,i)=>l.y-lines[i].y).sort((a,b)=>a-b),mg=gs[gs.length>>1]||20;const keep=[lines[0]];for(let i=1;i<lines.length;i++){if(lines[i].y-lines[i-1].y>Math.max(70,mg*4))break;keep.push(lines[i])}lines=keep;if(lines[0].y-ti.y>160)continue}
    const hs=lines.map(l=>l.h).sort((a,b)=>a-b),gth=ti.col?Math.max(16,(hs[hs.length>>1]||0)*2):16;
    const band=l=>P.paths.filter(o=>o.x1<dx-1&&o.x0>dx-140&&o.cy>=l.y-1&&o.cy<=l.y+l.h+1),own=(l,pl)=>{const a=band(l);if(!a.length)return false;const bb=new Set(band(pl));return a.some(o=>!bb.has(o))};
    const blocks=[];for(const l of lines){const b=blocks[blocks.length-1];if(b&&l.y-b.last.y<gth&&!(ti.col&&b.last.s.length<45&&own(l,b.last))){b.lines.push(l);b.last=l}else blocks.push({lines:[l],last:l})}
@@ -1833,6 +1848,12 @@ function switchTags(P,T){
   if(!strike)continue;if(T.some(u=>u!==t&&u.h<t.h*.95&&u.x>=t.x+t.w-1.5&&u.x<=t.x+t.w+t.h*.8&&u.y+u.h/2>t.y+t.h*.35&&u.y<t.y+t.h*1.2&&/^[A-Z]{1,3}$/.test(u.s.trim())&&!(u.s.trim() in SWN)))continue;
   let pre='';for(const q of short){if(q===t||!(q.s in SWN))continue;const qx=q.x+q.w/2,qy=q.y+q.h/2;if(Math.hypot(qx-cx,qy-cy)<t.h*1.3&&(qx<cx-1||qy>cy+1)){pre=q.s;break}}
   out.push({name:SWN[pre],x:t.x-1,y:t.y-1,w:t.w+2,h:t.h+2,sc:1,np:3})}
+ // some drawings set the switch symbol in a font where it is typed as "$" ("$$" = two ganged switches, "$D" a dimmer)
+ const dl=T.filter(t=>/^\$+(3|4|D|M|T|MS|DMS|OC|LV)?$/.test(t.s.trim()));
+ if(dl.length&&dl.length<400)for(const t of dl){const m=t.s.trim().match(/^(\$+)(.*)$/),n=m[1].length;let sf=m[2];
+  if(!sf){const cx=t.x+t.w,cy=t.y+t.h/2;const sub=short.find(u=>u!==t&&/^(3|4|D|M|T|OC)$/.test(u.s.trim())&&u.x>=cx-1&&u.x<=cx+t.h*.9&&Math.abs(u.y+u.h/2-cy)<t.h*.8);if(sub)sf=sub.s.trim()}
+  const name=sf==='M'?'Motor rated switch':sf==='OC'?'Occupancy sensor switch':(SWN[sf]||'Wall switch');
+  for(let k=0;k<n;k++)out.push({name,x:t.x+k*t.w/n-1,y:t.y-1,w:t.w/n+2,h:t.h+2,sc:1,np:3,tag:1})}
  return out;
 }
 function gfciFix(all,T){
@@ -1854,7 +1875,7 @@ function gfciFix(all,T){
  for(const b of B){if(asg.has(b)||!b.s.some(x=>/^(WP|CTR|GFCI|GFI)$/.test(x)))continue;const t=L.find(t=>Math.abs(t.x+t.w/2-b.cx)<1&&Math.abs(t.y+t.h/2-b.ty)<1);if(!t||Math.abs(t.h-lh)>lh*.25)continue;let row=0;for(const u of T)if(u!==t&&Math.abs(u.y-t.y)<1&&Math.abs(u.x-t.x)<200)row++;if(row>=3)continue;if(T.filter(u=>u!==t&&Math.abs(u.x+u.w/2-t.x-t.w/2)<2&&Math.abs(u.y-t.y)<120&&u.s.trim()===t.s.trim()).length>=2)continue;if(T.some(u=>u!==t&&u.s.trim()&&!L.includes(u)&&Math.abs(u.x+u.w/2-t.x-t.w/2)<t.w*1.5+6&&t.y-u.y>0&&t.y-u.y<t.h*1.7))continue;
   const g=b.s.some(x=>/^(GFCI|GFI|G)$/.test(x));NB.push({name:b.s.includes('CTR')?'CTR GFCI receptacle':b.s.includes('WP')?(g?'WP GFCI receptacle':'WP receptacle'):'GFCI receptacle',x:t.x-2,y:t.y-2,w:t.w+4,h:t.h+4,sc:1,np:2,tag:1})}
  return all.concat(NB)}
-function dedupeM(all){const out=[];all.sort((a,b)=>b.np-a.np||b.sc-a.sc);for(const c of all){const ar=c.w*c.h||1;if(out.some(o=>{const ix=Math.max(0,Math.min(o.x+o.w,c.x+c.w)-Math.max(o.x,c.x)),iy=Math.max(0,Math.min(o.y+o.h,c.y+c.h)-Math.max(o.y,c.y));if(o.tag&&c.tag&&o.name!==c.name&&Math.hypot(o.x+o.w/2-c.x-c.w/2,o.y+o.h/2-c.y-c.h/2)>3)return false;if(o.tag&&c.tag&&o.name===c.name&&Math.hypot(o.x-c.x,o.y-c.y)>2)return false;return ix*iy/Math.min(ar,o.w*o.h||1)>.4}))continue;out.push(c)}return out}
+function dedupeM(all){const out=[];const mp=c=>(c.np-1)*(c.sc==null?1:c.sc)+1;all.sort((a,b)=>mp(b)-mp(a)||b.sc-a.sc||b.np-a.np);for(const c of all){const ar=c.w*c.h||1;if(out.some(o=>{const ix=Math.max(0,Math.min(o.x+o.w,c.x+c.w)-Math.max(o.x,c.x)),iy=Math.max(0,Math.min(o.y+o.h,c.y+c.h)-Math.max(o.y,c.y));if(o.tag&&c.tag&&o.name!==c.name&&Math.hypot(o.x+o.w/2-c.x-c.w/2,o.y+o.h/2-c.y-c.h/2)>3)return false;if(o.tag&&c.tag&&o.name===c.name&&Math.hypot(o.x-c.x,o.y-c.y)>2)return false;return ix*iy/Math.min(ar,o.w*o.h||1)>.4}))continue;out.push(c)}return out}
 function inDemo(c,titles){const cx=c.x+c.w/2,cy=c.y+c.h/2;let best=null,bd=1e9;for(const t of titles){if(t.y+(t.h||0)<cy)continue;const d=Math.max(0,t.y-cy)+.3*Math.max(0,Math.abs(t.x+(t.w||0)/2-cx)-400);if(d<bd){bd=d;best=t}}return !!best&&/DEMO|REMOVAL/i.test(best.s)}
 function atStatus(m){atMsg=m;const e=$('toAuto');if(e)e.textContent=m}
 async function autoTakeoff(force){const k0=src.key;const r=await autoTakeoff0(force);
@@ -1881,6 +1902,14 @@ async function autoTakeoff0(force){
    if(!T.ocr&&!demo){try{const r=await runsOf(pg,T);try{{const u1=unlistedCircles(P,all,T).concat(unlistedSyms(P,runsOf.kept,all,T));var uAll=u1.concat(unlistedRepeats(P,all,T,u1))}for(const u0 of uAll){const u=u0.tx!=null?u0:{...u0,tx:txNear(T,u0)};if(u.tx&&T.some(t=>u.tx.includes(t.s.trim())&&t.x+t.w/2>u.x-4&&t.x+t.w/2<u.x+u.w+12&&t.y+t.h/2>u.y-14&&t.y+t.h/2<u.y+u.h+14&&all.some(c=>c.x<t.x+t.w&&c.x+c.w>t.x&&c.y<t.y+t.h&&c.y+c.h>t.y)))continue;{const tg=u.tx&&T.find(t=>t.s.trim()===u.tx&&t.x+t.w/2>u.x-4&&t.x+t.w/2<u.x+u.w+12&&t.y+t.h/2>u.y-14&&t.y+t.h/2<u.y+u.h+14);u.tagH=tg?tg.h:0}u.inside=!!u.tx&&T.some(t=>t.x+t.w/2>u.x&&t.x+t.w/2<u.x+u.w&&t.y+t.h/2>u.y&&t.y+t.h/2<u.y+u.h&&u.tx.includes(t.s.trim()));if(u0.tx==null&&u.tx)u.k+='-'+u.tx;(unl[u.k]=unl[u.k]||[]).push({...u,n,d:demo||inDemo(u,titles)?1:0})}}catch(e){console.warn(e)}if(Object.keys(r).length)runs[n]=Object.fromEntries(Object.entries(r).map(([k,v])=>[k==='Branch circuit'&&kind?'Branch circuit ('+[...kind].join(' / ')+' sheets)':k,Math.round(v)]));await detectScale(n)}catch(e){console.warn(e)}}
    pages[n]=all.map(c=>({n:c.name,x:+c.x.toFixed(1),y:+c.y.toFixed(1),w:+c.w.toFixed(1),h:+c.h.toFixed(1),d:demo||inDemo(c,titles)?1:0}))}
   {const allu=Object.values(unl).flat();for(const k of Object.keys(unl)){unl[k]=unl[k].filter(u=>!allu.some(v=>v!==u&&v.n!==u.n&&Math.abs(v.x-u.x)<8&&Math.abs(v.y-u.y)<8));if(!unl[k].length)delete unl[k]}}
+  // no readable fixture schedule: circles that carry the same short type letter beside them are fixtures of that type
+  if(!codes.filter(c=>c!=='EM').length){const tagC={};for(const k of Object.keys(unl)){if(!/~r$/.test(k)||!/^circle/.test((unl[k][0]||{}).k||''))continue;
+    for(const u of unl[k]){if(u.d)continue;const T=await textOf(await pdf.getPage(u.n),src.key+':'+u.n),cx=u.x+u.w/2,cy=u.y+u.h/2,R=Math.max(u.w,u.h);let best=null,bd=1e9;
+     for(const t of T){const tt=t.s.trim();if(t.ocr||!/^[A-Z]{1,2}\d?$/.test(tt)||t.h>R*2.8)continue;const d=Math.hypot(t.x+t.w/2-cx,t.y+t.h/2-cy);if(d<R*.45||d>Math.max(R*2.4,t.h*1.9))continue;if(d<bd){bd=d;best=tt}}
+     if(best){u.ft=best;tagC[best]=(tagC[best]||0)+1}}}
+   const good=Object.entries(tagC).filter(([t,c])=>c>=3).map(([t])=>t);
+   for(const k of Object.keys(unl)){if(!/~r$/.test(k))continue;const keep=[];for(const u of unl[k]){if(u.ft&&good.includes(u.ft)){const kk='ft:'+u.ft;(unl[kk]=unl[kk]||[]).push({...u,tx:u.ft,inside:0,k:'circle'})}else keep.push(u)}if(keep.length)unl[k]=keep;else delete unl[k]}
+   for(const t of good)if(!codes.includes(t))codes.push(t)}
   const unlisted=[];{let i=0;for(const [k,l0] of Object.entries(unl).sort((a,b)=>b[1].length-a[1].length)){const l=l0.filter(u=>!u.d);if(!l.length)continue;if(/~r$/.test(k)&&(l.length<3||l.length>400))continue;const lc=l[0].tx?legend.filter(e=>!/^Fixture type /.test(e.name)&&(e.Et||[]).length&&e.Et.every(t=>t.s.trim()===l[0].tx)):[],le=lc.length===1?lc[0]:(l[0].tx&&codes.includes(l[0].tx)&&!l[0].inside?{name:'Fixture type '+l[0].tx}:null);const sm=l[0].tx?stdMeaning(l[0].k,l[0].tx):'';const shp=/^circle/.test(l[0].k||'')?'circle':/^box/.test(l[0].k||'')?'square':'shape';const nm=le?le.name:'Not in legend'+(/~r$/.test(k)?' (shape search)':'')+': symbol '+String.fromCharCode(65+i++)+', '+shp+(l[0].tx?' marked '+l[0].tx:'')+(sm?' – standard chart: '+sm:'');if(!le)unlisted.push({name:nm,count:l.length,pages:[...new Set(l.map(u=>u.n))],w:Math.round(l[0].w),h:Math.round(l[0].h),ex:{n:l[0].n,x:l[0].x,y:l[0].y,w:l[0].w,h:l[0].h}});for(const u of l)(pages[u.n]=pages[u.n]||[]).push({n:nm,x:+u.x.toFixed(1),y:+u.y.toFixed(1),w:+u.w.toFixed(1),h:+u.h.toFixed(1),d:u.d});if(i>=12)break}}
   let sched=[];try{sched=await readAllSchedules(codes)}catch(e){console.warn(e)}
   let notes=[],wire=null;try{const np=[...new Set([...pp.map(q=>q.n),...legend.map(e=>e.page)])].sort((a,b)=>a-b);notes=await readNotes(np);const Ts=[];for(const n of [...new Set(legend.map(e=>e.page))].concat(np))Ts.push(await textOf(await pdf.getPage(n),key+':'+n));wire=wireSpec(Ts)}catch(e){console.warn(e)}
