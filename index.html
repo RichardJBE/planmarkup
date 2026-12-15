@@ -1581,7 +1581,7 @@ $('autoAdd').onclick=()=>{
 Object.defineProperty(window.__pm,"page",{get:()=>pageObj});Object.assign(window.__pm,{scanTakeoff,scanLegend,scanRaster,rasterFind,isScanPage,ocrScan,pageImgScale,unlistedCircles,unlistedSyms,fClassify,legTags,plainS,dedupeM,gfciFix,runsOf,ocrRect,pagePaths,pathsOf,matchExample,txtIndex,textOf,autoTakeoff,learnLegend,vecMatches,autoFrom,shapeMatches,pageRaster,autoList:()=>autoList(),pageText,get autoP(){return autoP}});
 $('autoNames').innerHTML=[...new Set(SYMS.map(s=>s.n).concat(Object.values(TAGN)))].map(n=>`<option value="${esc(n)}">`).join('');
 // ---------- automatic takeoff: learn symbols from the legend, count every electrical plan sheet ----------
-const AUTO_V=77;let ATD=null,atRun=null,atMsg='';
+const AUTO_V=78;let ATD=null,atRun=null,atMsg='';
 const atKey=()=>'pmauto:'+src.key,atxKey=n=>'pmax:'+src.key+':'+n;
 const STOPW=new Set('general purpose wall mounted ceiling device unit or with on off the and for type of a new field configurable sliding'.split(' '));
 function nameToks(n,base){let t=String(n).toLowerCase();if(base)t=t.replace(/\(.*?\)/g,' ');t=t.replace(/[()\/,.]/g,' ').replace(/\b([34])\s*-\s*way\b/g,'$1way').replace(/quadr[au]plex/g,'quad').replace(/audio\s+visual/g,'horn strobe').replace(/notification\s+(device\s+)?visual/g,'strobe').replace(/\bdetection\b/g,'smoke detector');
@@ -1990,7 +1990,7 @@ async function readCallouts(key){const out=[];
 async function homeTakeoff(key){
  const found=[];
  for(let n=1;n<=pdf.numPages;n++){const pg=await pdf.getPage(n),P=await pathsOf(pg,key+':'+n),A=P.paths;
-  const C=A.filter(p=>(p.cls==='C'||p.cls==='C1')&&/^13(,15){4}(,18)?$/.test(p.sig)&&Math.abs(p.w-p.h)<.9&&p.w>=8&&p.w<=26);
+  const C=A.filter(p=>(p.cls==='C'||p.cls==='C1')&&/^13(,15){4}(,18)?$/.test(p.sig)&&Math.abs(p.w-p.h)<.9&&p.w>=8&&p.w<=40);
   if(C.length>300)continue;
   for(const c of C){const d=c.w,cx=c.cx,cy=c.cy;
    if(C.some(o=>o!==c&&Math.hypot(o.cx-cx,o.cy-cy)<d*.15&&Math.abs(o.w-d)>.6))continue;
@@ -1998,7 +1998,12 @@ async function homeTakeoff(key){
    if(found.some(f=>f.n===n&&Math.hypot(f.cx-cx,f.cy-cy)<2))continue;
    found.push({n,x:c.x0,y:c.y0,w:d,h:d,cx,cy})}
   if(!C.length&&P.img>0&&P.np<60){try{for(const f of await scanCircles(pg,n))found.push(f)}catch(e){console.warn(e)}}}
- if(!found.length)return null;
+ // house plans mark the panel with a written label ("Elec. panel") rather than a symbol; the lettering is often drawn, so read it
+ const panels=[];for(let n=1;n<=pdf.numPages;n++){if(!found.some(f=>f.n===n))continue;const ck='pmocrpg:'+key+':'+n;let T=store.get(ck);
+  if(!T){try{atStatus('Reading the labels on sheet '+n+'…');const pg=await pdf.getPage(n),v=pg.getViewport({scale:1});T=await ocrRect(pg,{x:0,y:0,w:v.width,h:v.height},Math.min(2,Math.sqrt(30e6/(v.width*v.height))),true);store.set(ck,T)}catch(e){console.warn(e);T=[]}}
+  for(const t of T){if(!/PANEL/i.test(t.s)||/SCHEDULE|BOARD SCHED|SOLAR|SIP|WALL PANEL|DOOR/i.test(t.s))continue;if(!/ELEC|^\W*PANEL\W*$/i.test(t.s)&&!T.some(u=>u!==t&&/ELEC/i.test(u.s)&&Math.abs(u.y-t.y)<t.h*1.6&&u.x<t.x&&t.x-u.x-u.w<t.h*3)&&!T.some(u=>u!==t&&/ELEC/i.test(u.s)&&Math.abs(u.x-t.x)<t.h*4&&t.y-u.y>0&&t.y-u.y<t.h*2))continue;
+   if(panels.some(q=>q.n===n&&Math.hypot(q.x-t.x,q.y-t.y)<t.h*4))continue;panels.push({n,x:t.x-2,y:t.y-2,w:t.w+4,h:t.h+4})}}
+ if(!found.length&&!panels.length)return null;
  const G={};let i=0;
  const byKey={};for(const f of found){let r={tx:'',cross:false,key:''};try{r=await homeRead(f)}catch(e){console.warn(e)}if(!r.key)continue;const b=byKey[r.key]=byKey[r.key]||{l:[],v:{}};b.l.push(f);if(r.cross)b.v.x=(b.v.x||0)+1;else if(r.tx)b.v[r.tx]=(b.v[r.tx]||0)+1}
  {const named=Object.entries(byKey).filter(([k,b])=>Object.keys(b.v).length);
@@ -2016,6 +2021,7 @@ async function homeTakeoff(key){
   labels[name]=labels[name]||name;
   for(const f of l)(pages[f.n]=pages[f.n]||[]).push({n:name,x:+f.x.toFixed(1),y:+f.y.toFixed(1),w:+f.w.toFixed(1),h:+f.h.toFixed(1),d:0});
   if(/^Not in legend/.test(name))unlisted.push({name,count:l.length,pages:[...new Set(l.map(f=>f.n))],w:Math.round(l[0].w),h:Math.round(l[0].h),ex:{n:l[0].n,x:l[0].x,y:l[0].y,w:l[0].w,h:l[0].h}})}
+ if(panels.length){const name='Electrical panel';labels[name]=name;for(const q of panels)(pages[q.n]=pages[q.n]||[]).push({n:name,x:+q.x.toFixed(1),y:+q.y.toFixed(1),w:+q.w.toFixed(1),h:+q.h.toFixed(1),d:0})}
  return Object.keys(pages).length?{pages,labels,unlisted}:null}
 async function scanCircles(pg,n){
  const v1=pg.getViewport({scale:1}),S=Math.min(1.6,Math.sqrt(11e6/(v1.width*v1.height)));const r=await scanRaster(pg,0,S);r.photo=!!src.photo;const {w,h,ink}=r;
