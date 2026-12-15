@@ -1552,7 +1552,7 @@ $('autoAdd').onclick=()=>{
 Object.defineProperty(window.__pm,"page",{get:()=>pageObj});Object.assign(window.__pm,{scanTakeoff,scanLegend,scanRaster,rasterFind,isScanPage,ocrScan,pageImgScale,unlistedCircles,unlistedSyms,fClassify,legTags,plainS,dedupeM,gfciFix,runsOf,ocrRect,pagePaths,pathsOf,matchExample,txtIndex,textOf,autoTakeoff,learnLegend,vecMatches,autoFrom,shapeMatches,pageRaster,autoList:()=>autoList(),pageText,get autoP(){return autoP}});
 $('autoNames').innerHTML=[...new Set(SYMS.map(s=>s.n).concat(Object.values(TAGN)))].map(n=>`<option value="${esc(n)}">`).join('');
 // ---------- automatic takeoff: learn symbols from the legend, count every electrical plan sheet ----------
-const AUTO_V=68;let ATD=null,atRun=null,atMsg='';
+const AUTO_V=69;let ATD=null,atRun=null,atMsg='';
 const atKey=()=>'pmauto:'+src.key,atxKey=n=>'pmax:'+src.key+':'+n;
 const STOPW=new Set('general purpose wall mounted ceiling device unit or with on off the and for type of a new field configurable sliding'.split(' '));
 function nameToks(n,base){let t=String(n).toLowerCase();if(base)t=t.replace(/\(.*?\)/g,' ');t=t.replace(/[()\/,.]/g,' ').replace(/\b([34])\s*-\s*way\b/g,'$1way').replace(/quadr[au]plex/g,'quad').replace(/audio\s+visual/g,'horn strobe').replace(/notification\s+(device\s+)?visual/g,'strobe').replace(/\bdetection\b/g,'smoke detector');
@@ -1588,7 +1588,7 @@ async function learnLegend(){
     else if(mc(desc)<5){const d2=T.filter(t=>t.s.length>10&&t.x>ti.x-450&&t.x<ti.x+450&&t.y>ti.y+5&&t.y<yb);if(mc(d2)>mc(desc))desc=d2}}const cnt={};for(const d of desc){const k=Math.round(d.x/2);cnt[k]=(cnt[k]||0)+1}
    const tops=Object.entries(cnt).sort((a,b)=>b[1]-a[1]);if(!tops.length)continue;const dxs=[+tops[0][0]*2];if(!ti.col)for(const [k,c] of tops.slice(1))if(c>=4&&dxs.every(x=>Math.abs(x-k*2)>40))dxs.push(+k*2);
    for(const dx of dxs){
-   let lines=desc.filter(d=>ti.col?d.x>dx-4&&d.x<xb:Math.abs(d.x-dx)<4).sort((a,b)=>a.y-b.y);if(!lines.length)continue;
+   let lines=desc.filter(d=>ti.col?d.x>dx-4&&d.x<xb:Math.abs(d.x-dx)<(ti.ocr?8:4)).sort((a,b)=>a.y-b.y);if(!lines.length)continue;
    if(hdr){const gs=lines.slice(1).map((l,i)=>l.y-lines[i].y).sort((a,b)=>a-b),mg=gs[gs.length>>1]||20;const keep=[lines[0]];for(let i=1;i<lines.length;i++){if(lines[i].y-lines[i-1].y>Math.max(70,mg*4))break;keep.push(lines[i])}lines=keep;if(lines[0].y-ti.y>160)continue}
    const hs=lines.map(l=>l.h).sort((a,b)=>a-b),gth=ti.col?Math.max(16,(hs[hs.length>>1]||0)*2):16;
    const band=l=>P.paths.filter(o=>o.x1<dx-1&&o.x0>dx-140&&o.cy>=l.y-1&&o.cy<=l.y+l.h+1),own=(l,pl)=>{const a=band(l);if(!a.length)return false;const bb=new Set(band(pl));return a.some(o=>!bb.has(o))};
