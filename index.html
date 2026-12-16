@@ -1208,7 +1208,7 @@ function toGather(){
   const wl={};wl[ph.size]=(wl[ph.size]||0)+ph.n;wl[gr.size]=(wl[gr.size]||0)+gr.n;for(const [sz,k] of Object.entries(wl)){const kk=`${sz} THHN copper building wire, stranded${note}`;runs[kk]=bc*k;autoR.add(kk)}
   const kc='Conduit or MC for branch circuits (type and size per specs)';runs[kc]=bc;autoR.add(kc)}
  const route=Math.max(1,+$('toRoute').value||1);store.set('pm:toroute',route);
- return{route,autoR,dev:Object.entries(dev).sort((a,b)=>a[0].localeCompare(b[0])),runs:Object.entries(runs).sort((a,b)=>a[0].localeCompare(b[0])),noScale,waste};
+ return{route,autoR,dev:Object.entries(dev).sort((a,b)=>{const k=n=>/^Fixture type /.test(n)?'\u0000'+n.slice(13):n;return k(a[0]).localeCompare(k(b[0]),'en',{numeric:true,sensitivity:'base'})}),runs:Object.entries(runs).sort((a,b)=>a[0].localeCompare(b[0])),noScale,waste};
 }
 const CATL={equip:'Equipment, feeders and boxes (read from the callouts)',lighting:'Lighting fixtures',controls:'Switches and lighting controls',power:'Receptacles and power',fire:'Fire alarm',security:'Security and access',unlisted:'Not in legend (review)'};
 function devGroups(dev){const G={};for(const d of dev){const c=/^Fixture type/.test(d[0])?'lighting':/^Not in legend/.test(d[0])?'unlisted':catOf(d[0]);(G[c]=G[c]||[]).push(d)}
@@ -1604,6 +1604,7 @@ async function learnLegend(){
  for(let n=1;n<=pdf.numPages;n++){
   atStatus('Reading the legend… page '+n);const pg=await pdf.getPage(n);if(ocrOK&&!textAllC.has(src.key+':'+n)&&!store.get('pmocr:'+src.key+':'+n))atStatus('Reading sheet '+n+' of '+pdf.numPages+'. This PDF has no text layer, so the app reads it like a scan the first time (about 10 seconds a sheet).');let T=await textOf(pg,src.key+':'+n);
   let titles=T.filter(t=>t.s.length<40&&!/\bSEE\b|,/i.test(t.s)&&!/^\W*(ELECTRICAL\s+)?ABBREV/i.test(t.s)&&/(SYMBOLS?|ELECTRICAL)\s+(LEGEND|AND\s+ABBREV|LIST)|^\s*(ELECTRICAL\s+)?LEGEND\s*$/i.test(t.s));
+  if(!titles.length){const all=T.map(t=>t.s).join(' ');if((all.match(/RECEPTACLE|SWITCH|LUMINAIRE|PANELBOARD|DISCONNECT/gi)||[]).length>=4)titles=T.filter(t=>/^\s*(ELECTRICAL\s+)?SYMBOLS\s*$/i.test(t.s))}
   const SEC=/^\W*(SWITCH(ES|ING)?|LIGHT(S|ING)( FIXTURES)?|LUMINAIRES|RECEPTACLES|DEVICES|WIRING DEVICES|PANELBOARDS?|SAFETY SWITCHES.*|EQUIPMENT( CONNECTIONS?)?|MISCELLANEOUS|FIRE ALARM.*|COMMUNICATIONS?|SPECIAL SYSTEMS|ELECTRICAL SYMBOLS)\W*$/i;
   if(!titles.length&&T.length){const hsT=T.map(t=>t.h).sort((a,b)=>a-b),medT=hsT[hsT.length>>1]||0;
    if(T.filter(t=>t.s.length<40&&t.h>medT*1.3&&SEC.test(t.s.trim())).length>=2){
@@ -1648,7 +1649,8 @@ async function learnLegend(){
    await legendImages(pg,entries.filter(e=>!e.img));
   }
  }
- return entries;
+ // legend notes about line weight or status are not devices
+ return entries.filter(e=>!/^\s*(items|all|devices|equipment|work)\s+(shown|indicated)\b|\bexisting to remain\b|\bto be (removed|relocated)\b|^\s*(heavy|light|bold|dashed|solid)\s+(lines?|text)\b/i.test(e.name||''));
 }
 const hashS=t=>{let h=5381;for(let i=0;i<t.length;i++)h=((h*33)^t.charCodeAt(i))>>>0;return h.toString(36)};
 async function legendImages(pg,ents){
@@ -1666,7 +1668,7 @@ async function legendImages(pg,ents){
   e.w=z-a;e.h=d-b;e.k='L'+hashS(e.name+'|'+e.E.map(p=>p.sig+Math.round(p.w)+'x'+Math.round(p.h)).join(';')+'|'+e.Et.map(t=>t.s).join('/'))});
 }
 async function planPages(legPages){const out=[];for(let n=1;n<=pdf.numPages;n++){const T=await textOf(await pdf.getPage(n),src.key+':'+n);
-  if(T.ocr){if(legPages.includes(n))continue;const pl=T.filter(t=>/\bPLAN\b/i.test(t.s)&&!/KEY\s+PLAN/i.test(t.s));if(pl.length)out.push({n,titles:[],demo:T.some(t=>/DE[MWN]O?LITION|\bDEMO\b/i.test(t.s))});continue}let ti=T.filter(t=>t.s.length<90&&/\bPLAN\b/i.test(t.s)&&/ELECTRICAL|LIGHTING|POWER|SPECIAL SYSTEMS|MECHANICAL SERVICES|FIRE ALARM|SECURITY|SYSTEMS/i.test(t.s));
+  if(T.ocr){if(legPages.includes(n))continue;const pl=T.filter(t=>/\bPLAN\b/i.test(t.s)&&!/KEY\s+PLAN/i.test(t.s));if(pl.length)out.push({n,titles:[],demo:T.some(t=>/DE[MWN]O?LITION|\bDEMO\b/i.test(t.s))});continue}let ti=T.filter(t=>t.s.length<90&&(/\bPLAN\b/i.test(t.s)||/\b(FLOOR|LEVEL|AREA|ROOF|MEZZANINE|BASEMENT)\b.*[-–:]\s*(ELECTRICAL|LIGHTING|POWER)\b/i.test(t.s))&&/ELECTRICAL|LIGHTING|POWER|SPECIAL SYSTEMS|MECHANICAL SERVICES|FIRE ALARM|SECURITY|SYSTEMS/i.test(t.s));
   // a drawing index lists sheet titles next to sheet numbers; those are not this page's title
   ti=ti.filter(t=>!T.some(u=>u!==t&&/^[A-Z]{1,2}[-.]?\d{1,3}([.-]\d{1,3})?$/.test(u.s.trim())&&Math.abs((u.y+u.h/2)-(t.y+t.h/2))<Math.max(3,t.h*.6)&&Math.abs(u.x-t.x)<320));if(new Set(ti.map(t=>t.s.trim())).size>4)ti=[];
   if(ti.some(t=>!/DEMO|REMOVAL/i.test(t.s)))out.push({n,titles:ti})}return out}
@@ -1712,7 +1714,7 @@ function unlistedCircles(P,items,T){
   found.push({k,x:x0,y:y0,w:x1-x0,h:y1-y0})}
  return found}
 // Standard symbol charts (fallback only): meaning of a letter drawn inside a circle or box when the set's legend doesn't define it.
-const STD_CIRCLE={J:'junction box',R:'recessed/wafer light',D:'drop outlet',F:'fan outlet',L:'lamp holder',S:'pull switch',C:'clock hanger outlet',B:'blanked outlet',X:'exit light',V:'vapor discharge lamp outlet or voltmeter',E:'electrical outlet',M:'electric motor or meter',H:'horn',G:'generator',A:'ammeter',W:'wattmeter',WH:'watt-hour meter',T:'timer / time clock',P:'pull station or pump'};
+const STD_CIRCLE={OS:'occupancy sensor',OC:'occupancy sensor',VS:'vacancy sensor',PC:'photocell',DS:'daylight sensor',SD:'smoke detector',HD:'heat detector',J:'junction box',R:'recessed/wafer light',D:'drop outlet',F:'fan outlet',L:'lamp holder',S:'pull switch',C:'clock hanger outlet',B:'blanked outlet',X:'exit light',V:'vapor discharge lamp outlet or voltmeter',E:'electrical outlet',M:'electric motor or meter',H:'horn',G:'generator',A:'ammeter',W:'wattmeter',WH:'watt-hour meter',T:'timer / time clock',P:'pull station or pump'};
 const STD_BOX={TV:'television outlet',MP:'multi-purpose outlet',LAN:'network outlet',SC:'signal central station',CH:'door chime',BT:'doorbell transformer',DH:'magnetic door hold',PB:'emergency release button',CR:'card reader',MS:'motion sensor',H:'horn',M:'signal plug',D:'electric door opener',W:'watchman station',F:'fire alarm station',FA:'fire alarm central station',FS:'automatic fire alarm device',J:'junction box',TD:'telephone/data junction box',T:'thermostat',KSU:'telephone key system',ATS:'automatic transfer switch',VFD:'variable frequency drive',SCR:'DC motor drive',MCC:'motor control center',DP:'distribution panel'};
 function stdMeaning(k,tx){const m=/^circle/.test(k||'')?STD_CIRCLE:/^box/.test(k||'')?STD_BOX:null;return m&&m[tx]||''}
 function unlistedSyms(P,kept,items,T){
@@ -1809,6 +1811,14 @@ async function readSchedule(){SCHED_DESC={};
     let d=dh?row.filter(t=>{const c=t.x+t.w/2;let best=null,bd=1e9;for(const h of hdrs){const q=Math.abs(c-hc(h));if(q<bd){bd=q;best=h}}return best===dh}).sort((a,b)=>a.x-b.x).map(t=>t.s.trim()).join(' '):'';if(!d){const lg=row.filter(t=>FXW.test(t.s)).sort((a,b)=>b.s.length-a.s.length)[0];d=lg?lg.s.trim():''}
     d=d.replace(/\s+OR\s+APPROVED\s+EQUAL.*$/i,'').split(/\s\/\s/)[0].replace(/\s\S*[A-Za-z0-9]+-[A-Za-z0-9]+-\S*.*$/,'').trim();if(!FXW.test(d))d='';
     if(d&&!SCHED_DESC[c.s.trim()])SCHED_DESC[c.s.trim()]=d}}}
+ // cut-sheet style schedules: one block per type headed "LUMINAIRE TYPE B"
+ {const blk=[];for(let n=1;n<=pdf.numPages;n++){const T=await textOf(await pdf.getPage(n),src.key+':'+n);if(T.ocr)continue;
+  for(const t of T){let m=t.s.trim().match(/^(?:LIGHT\s+)?(?:LUMINAIRE|FIXTURE)\s+TYPE\s+([A-Z]{1,3}\d{0,2}[A-Z]?)$/i);
+   if(!m&&/^(?:LIGHT\s+)?(?:LUMINAIRE|FIXTURE)\s+TYPE:?$/i.test(t.s.trim())){const u=T.filter(u=>u!==t&&Math.abs((u.y+u.h/2)-(t.y+t.h/2))<t.h*.6&&u.x>=t.x+t.w-1&&u.x<t.x+t.w+40&&/^[A-Z]{1,3}\d{0,2}[A-Z]?$/.test(u.s.trim())).sort((a,b)=>a.x-b.x)[0];if(u)m=[0,u.s.trim()]}
+   if(!m)continue;
+   const dl=T.filter(u=>u!==t&&u.y>t.y+t.h-1&&u.y<t.y+t.h+70&&Math.abs(u.x-t.x)<220&&/LED|LUMINAIRE|FIXTURE|TROFFER|DOWNLIGHT|PENDANT|EXIT|EMERGENCY|SCONCE|STRIP|WRAP|PANEL|FLOOD|WALL ?PACK/i.test(u.s)).sort((a,b)=>a.y-b.y)[0];
+   blk.push([m[1].toUpperCase(),dl?dl.s.replace(/^\s*GENERAL:\s*/i,'').trim():''])}}
+  if(blk.length>=2)for(const [c,d] of blk){codes.push(c);if(d&&!SCHED_DESC[c])SCHED_DESC[c]=d}}
  return [...new Set(codes)];
 }
 const CAT=[['fire',/FIRE ALARM|PULL ?STATION|STROBE|SPEAKER|SMOKE|DETECTOR|HORN|CARBON MONOXIDE|FACP|FAAP|ANNUNCIATOR|FLOW SWITCH|TAMPER|MONITOR MODULE|BELL/i],['security',/BACKBOX|CCTV|CAMERA|CARD READER|INTERCOM|KEY ?PAD|ACCESS CONTROL|DOOR CONTACT|PUSHBUTTON|DOOR BUTTON|ELECTRIC STRIKE|ARMING/i],['controls',/SWITCH|SENSOR|DIMM|CONTROLLER|POWER PACK|PHOTOCELL|OCCUPANCY|VACANCY|TIMER|EMERGENCY CONTROL/i],['lighting',/FIXTURE|LUMINAIRE|EXIT|EMERGENCY LIGHT|LIGHT\b|DOWNLIGHT|TROFFER|SCONCE|PENDAN?T|STRIPLIGHT|REMOTE HEAD|WALL PACK|^Fixture type/i],['power',/./]];
