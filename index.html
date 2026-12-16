@@ -1605,7 +1605,7 @@ $('autoAdd').onclick=()=>{
 Object.defineProperty(window.__pm,"page",{get:()=>pageObj});Object.assign(window.__pm,{scanTakeoff,scanLegend,scanRaster,rasterFind,isScanPage,ocrScan,pageImgScale,unlistedCircles,unlistedSyms,fClassify,legTags,plainS,dedupeM,gfciFix,runsOf,ocrRect,pagePaths,pathsOf,matchExample,txtIndex,textOf,autoTakeoff,learnLegend,vecMatches,autoFrom,shapeMatches,pageRaster,autoList:()=>autoList(),pageText,get autoP(){return autoP}});
 $('autoNames').innerHTML=[...new Set(SYMS.map(s=>s.n).concat(Object.values(TAGN)))].map(n=>`<option value="${esc(n)}">`).join('');
 // ---------- automatic takeoff: learn symbols from the legend, count every electrical plan sheet ----------
-const AUTO_V=93;let ATD=null,atRun=null,atMsg='';
+const AUTO_V=100;let ATD=null,atRun=null,atMsg='';
 const atKey=()=>'pmauto:'+src.key,atxKey=n=>'pmax:'+src.key+':'+n;
 const STOPW=new Set('general purpose wall mounted ceiling device unit or with on off the and for type of a new field configurable sliding'.split(' '));
 function nameToks(n,base){let t=String(n).toLowerCase();if(base)t=t.replace(/\(.*?\)/g,' ');t=t.replace(/[()\/,.]/g,' ').replace(/\b([34])\s*-\s*way\b/g,'$1way').replace(/quadr[au]plex/g,'quad').replace(/audio\s+visual/g,'horn strobe').replace(/notification\s+(device\s+)?visual/g,'strobe').replace(/\bdetection\b/g,'smoke detector');
@@ -1878,7 +1878,9 @@ async function glyphWords(pg,P,key){
   if(ch){ch.l.push(q);ch.x0=Math.min(ch.x0,q.x0);ch.x1=Math.max(ch.x1,q.x1);ch.y0=Math.min(ch.y0,q.y0);ch.y1=Math.max(ch.y1,q.y1)}else{ch={l:[q],x0:q.x0,y0:q.y0,x1:q.x1,y1:q.y1};chs.push(ch)}
   for(const c of cellsOf(ch))(G.get(c)||G.set(c,[]).get(c)).push(ch)}
  const ok=chs.filter(h=>h.y1-h.y0>=3.2&&h.y1-h.y0<=8.6&&h.l.length<=6);
- for(const h of ok)h.k=h.l.map(q=>q.cls+':'+Math.round(q.w*2)+'x'+Math.round(q.h*2)+'@'+Math.round((q.x0-h.x0)*2)+','+Math.round((q.y0-h.y0)*2)).sort().join(';');
+ // a glyph's fingerprint: each stroke's size, place, point count and a few of its points (single-stroke letters of one size differ only there)
+ const fpS=(q,h)=>{const pts=(q.pts||[]).flat();const n=pts.length,pk=n?[0,Math.floor(n/3),Math.floor(2*n/3),n-1].map(i=>Math.round((pts[i][0]-h.x0)*1.5)+'.'+Math.round((pts[i][1]-h.y0)*1.5)).join('/'):'';return q.cls+':'+Math.round(q.w*2)+'x'+Math.round(q.h*2)+'@'+Math.round((q.x0-h.x0)*2)+','+Math.round((q.y0-h.y0)*2)+'#'+Math.min(n,40)+'~'+pk};
+ for(const h of ok)h.k=h.l.map(q=>fpS(q,h)).sort().join(';');
  const todo=[...new Set(ok.map(h=>h.k))].filter(k=>!glyphCache.has(k));
  if(todo.length>400){gwCache.set(key,[]);return []}
  if(todo.length){const ex=new Map();for(const h of ok)if(!ex.has(h.k))ex.set(h.k,h);
@@ -1896,6 +1898,46 @@ async function glyphWords(pg,P,key){
  for(const wd of words){if(wd.s.length>2)continue;let end=wd.x1;
   for(const o of cs){if(used.has(o)||o.x0<end-.6||o.x0>end+wd.h*.7)continue;if(o.h<wd.h*.9&&o.h>wd.h*.4&&o.cy>wd.cy&&o.y0<wd.y1+wd.h*.1&&o.y1<=wd.y1+wd.h*.7){wd.sub+=o.c;used.add(o);end=o.x1;wd.x1=o.x1;wd.y1=Math.max(wd.y1,o.y1)}}}
  gwCache.set(key,words);return words}
+// switch letters drawn as strokes: match the legend's own S (and its 3 / 4 / OS subscripts) shape for shape on the plan
+function glyphClusters(parts){const chs=[];for(const q of [...parts].sort((a,b)=>a.x0-b.x0)){const h=chs.find(h=>q.x0<=h.x1+.5&&q.x1>=h.x0-.5&&q.y0<=h.y1+.6&&q.y1>=h.y0-.6&&Math.max(h.x1,q.x1)-Math.min(h.x0,q.x0)<=7.5&&Math.max(h.y1,q.y1)-Math.min(h.y0,q.y0)<=8.6);
+  if(h){h.l.push(q);h.x0=Math.min(h.x0,q.x0);h.x1=Math.max(h.x1,q.x1);h.y0=Math.min(h.y0,q.y0);h.y1=Math.max(h.y1,q.y1)}else chs.push({l:[q],x0:q.x0,y0:q.y0,x1:q.x1,y1:q.y1})}
+ for(const h of chs){h.h=h.y1-h.y0;h.cy=(h.y0+h.y1)/2}return chs}
+function sameGlyph(a,b){if(a.l.length!==b.l.length||!a.h||!b.h)return false;const aw=Math.max(a.x1-a.x0,.5),bw=Math.max(b.x1-b.x0,.5),ky=b.h/a.h,kx=bw/aw;if(ky<.6||ky>1.7||kx/ky<.72||kx/ky>1.35)return false;const T=.08*b.h;
+ const A=[...a.l].sort((x,y)=>x.x0-y.x0||x.y0-y.y0),B=[...b.l].sort((x,y)=>x.x0-y.x0||x.y0-y.y0);
+ for(let i=0;i<A.length;i++){const p=A[i],q=B[i];if(p.cls!==q.cls||Math.abs(p.w*kx-q.w)>T||Math.abs(p.h*ky-q.h)>T||Math.abs((p.x0-a.x0)*kx-(q.x0-b.x0))>T||Math.abs((p.y0-a.y0)*ky-(q.y0-b.y0))>T)return false;
+  const pp=(p.pts||[]).flat(),qq=(q.pts||[]).flat();if(!pp.length||!qq.length)return false;if(Math.abs(pp.length-qq.length)>Math.max(3,pp.length*.25))return false;
+  for(const f of [0,.25,.5,.75,1]){const u=pp[Math.round(f*(pp.length-1))],v=qq[Math.round(f*(qq.length-1))];if(Math.hypot((u[0]-a.x0)*kx-(v[0]-b.x0),(u[1]-a.y0)*ky-(v[1]-b.y0))>T*1.6)return false}}
+ return true}
+function switchTemplates(legend){const fam=[];
+ for(const e of legend){const t=/three-?way/i.test(e.name)?'3':/four-?way/i.test(e.name)?'4':/integral occupancy|w\/\s*occ/i.test(e.name)?'OS':null;if(!t||!e.E||!e.E.length||e.E.length>6||e.E.some(q=>Math.max(q.w,q.h)>9.5||!q.pts))continue;
+  const ch=glyphClusters(e.E).sort((a,b)=>a.x0-b.x0);if(ch.length<2)continue;const S=ch[0],subs=ch.slice(1);if(!subs.length)continue;fam.push({t,name:e.name,S,subs})}
+ if(!fam.length)return null;const ref=fam[0].name;let plain=(/^low voltage/i.test(ref)?'Low voltage ':'')+'single pole lighting switch';plain=plain[0].toUpperCase()+plain.slice(1);
+ return{S:fam[0].S,fam,plain}}
+function switchGlyphHits(P,tp,all){const out=[];if(!tp)return out;
+ const sm=P.paths.filter(q=>q.pts&&Math.max(q.w,q.h)<=8.5&&Math.max(q.w,q.h)>=.8);
+ const near=(x0,y0,x1,y1)=>{const l=new Set();for(let i=Math.floor(x0/P.CELL);i<=Math.floor(x1/P.CELL);i++)for(let j=Math.floor(y0/P.CELL);j<=Math.floor(y1/P.CELL);j++){const q=P.grid.get(i+':'+j);if(q)for(const x of q)l.add(x)}return[...l]};
+ // candidate S strokes: same class and size as the legend S's first stroke
+ const s0=[...tp.S.l].sort((x,y)=>x.x0-y.x0||x.y0-y.y0)[0];
+ for(const q of sm){if(q.cls!==s0.cls||q.h<s0.h*.6||q.h>s0.h*1.7){continue}{const r=(q.w/q.h)/(s0.w/s0.h);if(r<.72||r>1.35)continue}
+  const loc=near(q.x0-9,q.y0-6,q.x1+16,q.y1+8).filter(o=>o.pts&&Math.max(o.w,o.h)<=8.5);const chs=glyphClusters(loc);
+  const S=chs.find(c=>c.l.includes(q));if(!S||!sameGlyph(S,tp.S))continue;
+  // standing alone: no full-size lettering beside it
+  if(chs.some(c=>c!==S&&c.h>=S.h*.8&&Math.abs(c.cy-S.cy)<S.h*.2&&((c.x1<=S.x0+.2&&c.x1>S.x0-S.h*1.1)||(c.x0>=S.x1-.2&&c.x0<S.x1+S.h*.9))))continue;
+  if(near(S.x0-20,S.y0-20,S.x1+20,S.y1+20).some(o=>(o.cls==='C'||o.cls==='LP'||o.cls==='R')&&o.w>S.x1-S.x0+2&&o.w<40&&o.h<40&&o.x0<=S.x0-.3&&o.x1>=S.x1+.3&&o.y0<=S.y0-.3&&o.y1>=S.y1+.3))continue;
+  const sub1=chs.filter(c=>c!==S&&c.x0>=S.x1-.8&&c.x0<S.x1+S.h*.6&&c.y0>S.y0+S.h*.25&&c.cy>S.cy+S.h*.2&&c.y1<S.y1+S.h*.75).sort((a,b)=>a.x0-b.x0)[0];
+  const subs=[];if(sub1){subs.push(sub1);let last=sub1;for(const c of chs.filter(c=>c!==S&&c!==sub1&&c.x0>=sub1.x0).sort((a,b)=>a.x0-b.x0)){if(c.x0>last.x1+S.h*.5)break;if(Math.abs(c.cy-sub1.cy)>S.h*.45&&Math.abs(c.y1-sub1.y1)>S.h*.3)continue;subs.push(c);last=c}}
+  if(!subs.length)continue; // a switch S always carries a subscript here (type or switching letter); a bare S is lettering
+  let name=tp.plain;for(const f of tp.fam){if(f.subs.length<=subs.length&&f.subs.every((g,i)=>sameGlyph(subs[i],g))){name=f.name;break}}
+  const x1=Math.max(S.x1,...subs.slice(0,2).map(c=>c.x1)),y1=Math.max(S.y1,...subs.slice(0,2).map(c=>c.y1));const b={x:S.x0-1,y:S.y0-1,w:x1-S.x0+2,h:y1-S.y0+2};
+  if(all.concat(out).some(c=>c.x<b.x+b.w&&c.x+c.w>b.x&&c.y<b.y+b.h&&c.y+c.h>b.y))continue;out.push({name,...b,sc:1,np:3,tag:1,swSub:name===tp.plain?subs[0]:null,swSub2:name===tp.plain?subs[1]:null})}
+ return out}
+async function labelSwitchSubs(hits,dockey){const need=hits.filter(h=>h.swSub);if(!need.length)return;
+ const rd=async g=>{const k=dockey+'|sw|'+g.l.map(q=>q.cls+Math.round(q.w*2)+'x'+Math.round(q.h*2)+'#'+(q.pts||[]).flat().length).sort().join(';');if(subCache.has(k))return subCache.get(k);
+  const r=await ocrRun(async()=>{const w=await ocrWorker(),S=12,pad=1.6,rect={x:g.x0-pad,y:g.y0-pad,w:g.x1-g.x0+pad*2,h:g.y1-g.y0+pad*2},cv=document.createElement('canvas');cv.width=Math.ceil(rect.w*S)+60;cv.height=Math.ceil(rect.h*S)+40;const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);
+   ctx.strokeStyle='#000';ctx.lineWidth=Math.max(2,.55*S);ctx.lineCap='round';ctx.lineJoin='round';for(const q of g.l)for(const sp of q.pts||[]){if(!sp||!sp.length)continue;ctx.beginPath();sp.forEach((t,i)=>{const X=(t[0]-rect.x)*S+30,Y=(t[1]-rect.y)*S+20;i?ctx.lineTo(X,Y):ctx.moveTo(X,Y)});ctx.stroke()}
+   await w.setParameters({tessedit_pageseg_mode:'10',tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'});try{const {data}=await w.recognize(cv);const t=(data.text||'').replace(/\s+/g,'');return t.length===1&&(data.confidence||0)>=50?t:''}finally{await w.setParameters({tessedit_pageseg_mode:'11',tessedit_char_whitelist:''})}});
+  subCache.set(k,r);return r};
+ for(const h of need){const a=await rd(h.swSub);if(a==='D'){const b2=h.swSub2?await rd(h.swSub2):'';h.name=b2==='3'?'3-way dimmer switch (S D3, not in the legend)':b2==='4'?'4-way dimmer switch (S D4, not in the legend)':'Dimmer switch (S D, not in the legend)'}delete h.swSub;delete h.swSub2}}
 async function legendGlyphTags(legend){const map={};
  const byName=n=>/three-?way/i.test(n)?'S3':/four-?way/i.test(n)?'S4':/integral occupancy|w\/\s*occ/i.test(n)?'SOS':/dimm/i.test(n)&&/switch/i.test(n)?'SD':null;
  for(const e of legend){if(!e.E||!e.E.length||e.E.length>6||e.page==null||e.E.some(q=>Math.max(q.w,q.h)>9.5))continue;
@@ -1903,8 +1945,8 @@ async function legendGlyphTags(legend){const map={};
   const b={x0:Math.min(...e.E.map(q=>q.x0))-1.5,y0:Math.min(...e.E.map(q=>q.y0))-1.5,x1:Math.max(...e.E.map(q=>q.x1))+1.5,y1:Math.max(...e.E.map(q=>q.y1))+1.5};
   const wd=W.find(w=>w.x0>=b.x0&&w.x1<=b.x1&&w.y0>=b.y0&&w.y1<=b.y1);let t=wd?wd.s+wd.sub:'';
   // the read must cover the whole drawn tag, or fall back to what the legend wording implies
-  if(wd&&(wd.x1-wd.x0)<(b.x1-b.x0-3)*.8)t='';const bn=byName(e.name);if(bn&&t!==bn)t=bn;if(t&&!(t in map))map[t]=e.name}
- const sf=Object.keys(map).filter(t=>/^S./.test(t));if(sf.length&&!('S' in map)){const ref=map[sf[0]];let n=(/^low voltage/i.test(ref)?'Low voltage ':'')+'single pole lighting switch';map.S=n[0].toUpperCase()+n.slice(1)}
+  if(wd&&(wd.x1-wd.x0)<(b.x1-b.x0-3)*.8)t='';const bn=byName(e.name);if(bn&&t!==bn)t=bn;if(t&&!(t in map))map[t]=e.name;if(wd&&wd.l&&wd.l[0]){(map.__k=map.__k||{})[wd.l[0].c]=(map.__k[wd.l[0].c]||new Set()).add(wd.l[0].k)}}
+ const sf=Object.keys(map).filter(t=>/^S./.test(t)&&map.__k&&map.__k.S);if(sf.length&&!('S' in map)){const ref=map[sf[0]];let n=(/^low voltage/i.test(ref)?'Low voltage ':'')+'single pole lighting switch';map.S=n[0].toUpperCase()+n.slice(1)}
  return map}
 // legend symbols that are a circle or box with letters inside (J, KPD, OS, PS…): read the letters and the frame size
 async function legendInnerTags(legend){const out=[];
@@ -1922,7 +1964,9 @@ function innerTagHits(W,P,all,tags){const out=[];if(!tags.length)return out;
  return out}
 function glyphTagHits(W,P,all,map){const out=[];if(!Object.keys(map).length)return out;
  const near=(x0,y0,x1,y1)=>{const l=new Set();for(let i=Math.floor(x0/P.CELL);i<=Math.floor(x1/P.CELL);i++)for(let j=Math.floor(y0/P.CELL);j<=Math.floor(y1/P.CELL);j++){const q=P.grid.get(i+':'+j);if(q)for(const x of q)l.add(x)}return[...l]};
- for(const wd of W){const sub=wd.sub,cand=[wd.s+sub,wd.s+sub.slice(0,2),wd.s+sub.slice(0,1),wd.s];const t=cand.find(c=>c in map);if(!t)continue;
+ for(const wd of W){const sub=wd.sub,cand=[wd.s+sub,wd.s+sub.slice(0,2),wd.s+sub.slice(0,1),wd.s];const t=cand.find(c=>c!=='__k'&&c in map);if(!t)continue;
+  // the first letter must be drawn exactly like the legend's (same font and size), or it is some other lettering
+  {const ks=map.__k&&map.__k[wd.s[0]];if(!ks||!ks.has(wd.l[0].k))continue}
   if(t===wd.s&&wd.s!=='S'&&sub)continue;
   // a tag stands alone: no full-size lettering right beside it (that would be a word in a note)
   if(near(wd.x0-wd.h*1.3,wd.y0-2,wd.x1+wd.h*1.3,wd.y1+2).some(q=>Math.max(q.w,q.h)<=8.5&&q.h>=wd.h*.6&&Math.abs(q.cy-wd.cy)<wd.h*.35&&((q.x1<=wd.x0-.2&&q.x1>wd.x0-wd.h*1.1)||(q.x0>=wd.x1+.2&&q.x0<wd.x1+wd.h*1.1&&q.h>=wd.h*.9))))continue;
@@ -2076,7 +2120,8 @@ async function autoTakeoff0(force){
    const sub=e.E.filter(q=>q!==m&&Math.max(q.w,q.h)<=Math.min(8,S*.75)&&q.x0>=m.x1-S*.25&&q.cy<m.cy+S*.1&&q.y0<m.y0+S*.5);
    if(sub.length&&sub.length<=4&&e.E.length-sub.length>=1){const keep=e.E.filter(q=>!sub.includes(q));e.E=keep;e.sub=1}}
   let iTags=[];if(ocrOK){try{iTags=await legendInnerTags(legend);if(iTags.length)console.log('AT inner tags',JSON.stringify(iTags.map(x=>x.t+'='+x.name)))}catch(e){console.warn(e)}}
-  let gTags={};if(ocrOK){try{gTags=await legendGlyphTags(legend);if(Object.keys(gTags).length)console.log('AT glyph tags',JSON.stringify(gTags))}catch(e){console.warn(e)}}
+  const swT=ocrOK?switchTemplates(legend):null;if(swT)console.log('AT switch templates',swT.fam.map(f=>f.t+'='+f.name).join('; '));
+  let gTags={};if(false){try{gTags=await legendGlyphTags(legend);if(Object.keys(gTags).length)console.log('AT glyph tags',JSON.stringify(gTags))}catch(e){console.warn(e)}}
   const codes=await readSchedule();if(codes.length)console.log('AT sched',codes.join(','));const pp=await planPages([...new Set(legend.map(e=>e.page))]),pages={},runs={},unl={};let swH=0;{const hs=[];for(const q of pp){if(!(q.titles||[]).some(t=>/LIGHTING/i.test(t.s)&&/PLAN/i.test(t.s)))continue;const T=await textOf(await pdf.getPage(q.n),key+':'+q.n);for(const t of T){if(t.ocr||t.s.trim()!=='S')continue;const u=T.find(u=>u!==t&&/^[A-Z0-9]{1,2}$/.test(u.s.trim())&&u.h<t.h*.95&&u.x>=t.x+t.w-1.5&&u.x<=t.x+t.w+t.h*.6&&u.y+u.h/2>t.y+t.h*.35&&u.y<t.y+t.h*1.2);if(u)hs.push(t.h)}}if(hs.length>=3){hs.sort((a,b)=>a-b);swH=hs[hs.length>>1]}}const sepKinds=(()=>{const ks=pp.map(q=>sheetKind(q.titles)).filter(Boolean);return ks.some(k=>k.has('lighting')&&!k.has('power'))&&ks.some(k=>!k.has('lighting'))})();const isLt0=ts=>ts&&ts.some(t=>/LIGHTING/i.test(t.s)&&/PLAN/i.test(t.s)),anyLt=pp.some(q=>isLt0(q.titles)),isLt=ts=>anyLt?isLt0(ts):true;let hm=0;
   if(codes.length){const cs=new Set(codes),hc={};for(const q of pp){if(!isLt(q.titles))continue;const T=await textOf(await pdf.getPage(q.n),key+':'+q.n);for(const t of T)if(!t.ocr&&cs.has(t.s.trim())){const k=Math.round(t.h*2)/2;hc[k]=(hc[k]||0)+1}}const e=Object.entries(hc).sort((a,b)=>b[1]-a[1])[0];if(e)hm=+e[0]}
   for(const {n,titles,demo} of pp){if(await sheetInfo(n).then(i=>i.oneLine))continue;atStatus('Counting page '+n+'…');const pg=await pdf.getPage(n),P=await pathsOf(pg,key+':'+n),T=await textOf(pg,key+':'+n),tgt={...P,tg:txtIndex(T,P.CELL)};
@@ -2085,7 +2130,7 @@ async function autoTakeoff0(force){
    ks.sort((a,b)=>a-b);const km=ks.length>=5?ks[ks.length>>1]:1,kr=ocrDoc?[Math.min(.6,km*.75),Math.max(2.4,km*1.35)]:[.7,1.45];
    let all=[];const FX=/FIXTURE|LIGHT\b|LIGHTS\b|LUMINAIRE|DOWNLIGHT|TROFFER|PENDAN?T|SCONCE|STRIPLIGHT|SKYLIGHT|CANOPY|WALL ?WASH|LIGHT PACK|MONOPOINT|FLAT PANEL/i;for(const e of legend){await tick();if(key!==src.key)return;if(!e.E.length||(ocrDoc&&e.E.length>24)||(codes.length&&FX.test(e.name)&&!/EXIT|EMERGENCY/i.test(e.name)))continue;const m=matchExample(e.E,e.Et,tgt,{...o0,kr});if(!m||(ocrDoc&&(m.asz<(e.E.length>=3?4.5:7)||e.E.length>24)))continue;for(const c of m.cand)all.push({...c,name:e.name})}
    const st=isLt(titles)?schedTags(T,codes,hm):[];const kind=sepKinds?(sheetKind(titles)||new Set(['power'])):null;const lt=T.ocr?[]:legTags(T,legend,kind);const ps=kind&&kind.has('lighting')?plainS(T,swH):[];const fc=!T.ocr&&(!kind||kind.has('special'))?fClassify(P,T,legend):null;if(fc&&fc.out.length)all=all.filter(c=>!fc.names.has(c.name));
-   if(ocrDoc)all=all.concat(ocrLights(P,legend,all,km));if(ocrDoc){try{await subLetters(pg,P,all,key)}catch(e){console.warn(e)}}if(ocrDoc&&iTags.length){try{all=all.concat(innerTagHits(await glyphWords(pg,P,key+':'+n),P,all,iTags))}catch(e){console.warn(e)}}if(ocrDoc&&Object.keys(gTags).length){try{all=all.concat(glyphTagHits(await glyphWords(pg,P,key+':'+n),P,all,gTags))}catch(e){console.warn(e)}}all.forEach(c=>c.src='vec');const S_=(a,n)=>a.map(c=>(c.src=n,c));all=gfciFix(dedupeM(all.concat(S_(fc&&fc.out.length?fc.out:[],'fc'),S_(st.length?st:boxedTags(P,T).filter(c=>!codes.length||!/^Fixture type /.test(c.name)||codes.includes(c.name.slice(13))),'st'),S_(switchTags(P,T),'sw'),S_(lt,'lt'),S_(ps,'ps'))),T);if(kind)all=all.filter(c=>/^Fixture type/.test(c.name)?kind.has('lighting'):allowed(kind,catOf(c.name)));
+   if(ocrDoc)all=all.concat(ocrLights(P,legend,all,km));if(ocrDoc){try{await subLetters(pg,P,all,key)}catch(e){console.warn(e)}}if(ocrDoc&&iTags.length){try{all=all.concat(innerTagHits(await glyphWords(pg,P,key+':'+n),P,all,iTags))}catch(e){console.warn(e)}}if(ocrDoc&&swT){try{const sh=switchGlyphHits(P,swT,all);await labelSwitchSubs(sh,key);all=all.concat(sh)}catch(e){console.warn(e)}}if(ocrDoc&&Object.keys(gTags).length){try{all=all.concat(glyphTagHits(await glyphWords(pg,P,key+':'+n),P,all,gTags))}catch(e){console.warn(e)}}all.forEach(c=>c.src='vec');const S_=(a,n)=>a.map(c=>(c.src=n,c));all=gfciFix(dedupeM(all.concat(S_(fc&&fc.out.length?fc.out:[],'fc'),S_(st.length?st:boxedTags(P,T).filter(c=>!codes.length||!/^Fixture type /.test(c.name)||codes.includes(c.name.slice(13))),'st'),S_(switchTags(P,T),'sw'),S_(lt,'lt'),S_(ps,'ps'))),T);if(kind)all=all.filter(c=>/^Fixture type/.test(c.name)?kind.has('lighting'):allowed(kind,catOf(c.name)));
    if(!T.ocr&&!demo){try{const r=await runsOf(pg,T);try{{const u1=unlistedCircles(P,all,T).concat(unlistedSyms(P,runsOf.kept,all,T));var uAll=u1.concat(unlistedRepeats(P,all,T,u1))}for(const u0 of uAll){const u=u0.tx!=null?u0:{...u0,tx:txNear(T,u0)};if(u.tx&&T.some(t=>u.tx.includes(t.s.trim())&&t.x+t.w/2>u.x-4&&t.x+t.w/2<u.x+u.w+12&&t.y+t.h/2>u.y-14&&t.y+t.h/2<u.y+u.h+14&&all.some(c=>c.x<t.x+t.w&&c.x+c.w>t.x&&c.y<t.y+t.h&&c.y+c.h>t.y)))continue;{const tg=u.tx&&T.find(t=>t.s.trim()===u.tx&&t.x+t.w/2>u.x-4&&t.x+t.w/2<u.x+u.w+12&&t.y+t.h/2>u.y-14&&t.y+t.h/2<u.y+u.h+14);u.tagH=tg?tg.h:0}u.inside=!!u.tx&&T.some(t=>t.x+t.w/2>u.x&&t.x+t.w/2<u.x+u.w&&t.y+t.h/2>u.y&&t.y+t.h/2<u.y+u.h&&u.tx.includes(t.s.trim()));if(u0.tx==null&&u.tx)u.k+='-'+u.tx;(unl[u.k]=unl[u.k]||[]).push({...u,n,d:demo||inDemo(u,titles)?1:0})}}catch(e){console.warn(e)}if(Object.keys(r).length)runs[n]=Object.fromEntries(Object.entries(r).map(([k,v])=>[k==='Branch circuit'&&kind?'Branch circuit ('+[...kind].join(' / ')+' sheets)':k,Math.round(v)]));await detectScale(n)}catch(e){console.warn(e)}}
    if(!codes.filter(c=>c!=='EM').length&&all.some(c=>/^Fixture type /.test(c.name)))for(const c of all){const m=c.name.match(/^Fixture type ([A-Z]{1,3}\d?)$/);if(!m)continue;if(!(m[1] in legWord))legWord[m[1]]=await legendWordFor(m[1],legend);if(legWord[m[1]])c.name=legWord[m[1]]}
    pages[n]=all.map(c=>({n:c.name,x:+c.x.toFixed(1),y:+c.y.toFixed(1),w:+c.w.toFixed(1),h:+c.h.toFixed(1),d:demo||inDemo(c,titles)?1:0}))}
