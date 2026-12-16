@@ -1605,7 +1605,7 @@ $('autoAdd').onclick=()=>{
 Object.defineProperty(window.__pm,"page",{get:()=>pageObj});Object.assign(window.__pm,{scanTakeoff,scanLegend,scanRaster,rasterFind,isScanPage,ocrScan,pageImgScale,unlistedCircles,unlistedSyms,fClassify,legTags,plainS,dedupeM,gfciFix,runsOf,ocrRect,pagePaths,pathsOf,matchExample,txtIndex,textOf,autoTakeoff,learnLegend,vecMatches,autoFrom,shapeMatches,pageRaster,autoList:()=>autoList(),pageText,get autoP(){return autoP}});
 $('autoNames').innerHTML=[...new Set(SYMS.map(s=>s.n).concat(Object.values(TAGN)))].map(n=>`<option value="${esc(n)}">`).join('');
 // ---------- automatic takeoff: learn symbols from the legend, count every electrical plan sheet ----------
-const AUTO_V=104;let ATD=null,atRun=null,atMsg='';
+const AUTO_V=107;let ATD=null,atRun=null,atMsg='';
 const atKey=()=>'pmauto:'+src.key,atxKey=n=>'pmax:'+src.key+':'+n;
 const STOPW=new Set('general purpose wall mounted ceiling device unit or with on off the and for type of a new field configurable sliding'.split(' '));
 function nameToks(n,base){let t=String(n).toLowerCase();if(base)t=t.replace(/\(.*?\)/g,' ');t=t.replace(/[()\/,.]/g,' ').replace(/\b([34])\s*-\s*way\b/g,'$1way').replace(/quadr[au]plex/g,'quad').replace(/audio\s+visual/g,'horn strobe').replace(/notification\s+(device\s+)?visual/g,'strobe').replace(/\bdetection\b/g,'smoke detector');
@@ -1988,7 +1988,23 @@ function glyphTagHits(W,P,all,map){const out=[];if(!Object.keys(map).length)retu
   out.push({name:map[t],x:wd.x0-1,y:wd.y0-1,w:wd.x1-wd.x0+2,h:wd.y1-wd.y0+2,sc:1,np:3,tag:1})}
  return out}
 // lights whose legend says "letter subscript indicates fixture type": read the small drawn letter beside each one
+// quad receptacles drawn as a circle crossed by two vertical and two horizontal lines (#)
+function quadHits(P,legend,all){const qe=legend.find(e=>/QUAD|FOURPLEX|DOUBLE DUPLEX/i.test(e.name));if(!qe)return[];const out=[];
+ const qc=(qe.E||[]).filter(p=>p.cls==='LP'||(p.cls&&p.cls[0]==='C')).sort((a,b)=>b.w-a.w)[0],qref=qc&&(qe.E||[]).some(p=>(p.cls==='L3'||p.cls==='R'||p.cls==='L4')&&p.w>=qc.w*1.3&&p.w<=qc.w*1.65)?qc.w:0;
+ const near=(p,r)=>{const l=new Set();for(let i=Math.floor((p.cx-r)/P.CELL);i<=Math.floor((p.cx+r)/P.CELL);i++)for(let j=Math.floor((p.cy-r)/P.CELL);j<=Math.floor((p.cy+r)/P.CELL);j++){const q=P.grid.get(i+':'+j);if(q)for(const x of q)l.add(x)}return[...l]};
+ for(const c of P.paths){if(!c.cls||!(c.cls[0]==='C'||c.cls==='LP')||Math.abs(c.w-c.h)>c.w*.15||c.w<6||c.w>12)continue;const D=c.w;
+  const ls=near(c,D*1.2).filter(q=>q!==c);
+  const v=ls.filter(q=>q.w<=1.2&&q.h>=D*1.15&&q.h<=D*2&&Math.abs(q.cy-c.cy)<D*.3&&Math.abs(q.cx-c.cx)<D*.45&&Math.abs(q.cx-c.cx)>D*.08);
+  const h=ls.filter(q=>q.h<=1.2&&q.w>=D*1.15&&q.w<=D*2&&Math.abs(q.cx-c.cx)<D*.3&&Math.abs(q.cy-c.cy)<D*.45&&Math.abs(q.cy-c.cy)>D*.08);
+  const side=(a,k)=>new Set(a.map(q=>q[k]<c[k]?0:1)).size===2;
+  const fr=ls.find(q=>(q.cls==='R'||q.cls==='L3'||q.cls==='L4')&&Math.abs(q.w-q.h)<D*.15&&q.w>=D*1.3&&q.w<=D*1.65&&Math.abs(q.cx-c.cx)<D*.2&&Math.abs(q.cy-c.cy)<D*.2);
+  if(!(side(v,'cx')&&side(h,'cy'))&&!(fr&&qref&&Math.abs(D-qref)<qref*.12))continue;
+  const x0=c.cx-D*1,y0=c.cy-D*1,w=D*2,hh=D*2;if(out.some(o=>Math.abs(o.x+o.w/2-c.cx)<2&&Math.abs(o.y+o.h/2-c.cy)<2))continue;
+  out.push({name:qe.name,x:x0,y:y0,w,h:hh,sc:1,np:3,tag:1})}
+ return out}
 const subCache=new Map();
+// a G is a C whose stroke ends with a bar turned inward at mid-height on the right
+function isG(h){const W=h.x1-h.x0,H=h.y1-h.y0;if(W<1||H<3)return false;for(const q of h.l)for(const sp of (q.pts||[])){if(!sp||sp.length<4)continue;for(const [a,b] of [[sp[sp.length-1],sp[sp.length-2]],[sp[0],sp[1]]]){const ya=(a[1]-h.y0)/H,xa=(a[0]-h.x0)/W,xb=(b[0]-h.x0)/W,yb=(b[1]-h.y0)/H;if(ya>.4&&ya<.85&&Math.abs(yb-ya)<.12&&xb>.8&&xa<.8&&xa>.25)return true}}return false}
 async function subLetters(pg,P,all,dockey){
  const LT=/DOWNLIGHT|LINEAR|2.?X.?2|SCONCE|PENDANT|EXIT|EMERGENCY|FAN|LIGHTING FIXTURE|LIGHT FIXTURE|TRACK/i;const hits=all.filter(c=>LT.test(c.name)&&!/^Fixture type /.test(c.name));if(!hits.length)return;
  const near=(x0,y0,x1,y1)=>{const l=new Set();for(let i=Math.floor(x0/P.CELL);i<=Math.floor(x1/P.CELL);i++)for(let j=Math.floor(y0/P.CELL);j<=Math.floor(y1/P.CELL);j++){const q=P.grid.get(i+':'+j);if(q)for(const x of q)l.add(x)}return[...l]};
@@ -1997,14 +2013,14 @@ async function subLetters(pg,P,all,dockey){
   let sm=near(c.x-R,c.y-R,c.x+c.w+R,c.y+c.h+R).filter(q=>Math.max(q.w,q.h)<=8.5&&Math.max(q.w,q.h)>=1.5&&q.cx>c.x-R&&q.cx<c.x+c.w+R&&q.cy>c.y-R&&q.cy<c.y+c.h+R);
   sm=sm.filter(q=>big?!(q.cx<c.x+c.w*.45||q.cy<c.y+c.h*.45)||!(q.cx>c.x&&q.cx<c.x+c.w&&q.cy>c.y&&q.cy<c.y+c.h):!(q.cx>c.x+1&&q.cx<c.x+c.w-1&&q.cy>c.y+1&&q.cy<c.y+c.h-1));
   // glyph clusters
-  const cl=[];for(const q of sm.sort((a,b)=>a.x0-b.x0)){const g=cl.find(g=>q.x0<=g.x1+2.4&&q.x1>=g.x0-2.4&&q.y0<=g.y1+1.2&&q.y1>=g.y0-1.2);if(g){g.l.push(q);g.x0=Math.min(g.x0,q.x0);g.x1=Math.max(g.x1,q.x1);g.y0=Math.min(g.y0,q.y0);g.y1=Math.max(g.y1,q.y1)}else cl.push({l:[q],x0:q.x0,y0:q.y0,x1:q.x1,y1:q.y1})}
+  const cl=[];for(const q of sm.sort((a,b)=>a.x0-b.x0)){const gp=q.w<=2&&q.h>=4.5?3.6:2.4,g=cl.find(g=>q.x0<=g.x1+gp&&q.x1>=g.x0-2.4&&q.y0<=g.y1+1.2&&q.y1>=g.y0-1.2);if(g){g.l.push(q);g.x0=Math.min(g.x0,q.x0);g.x1=Math.max(g.x1,q.x1);g.y0=Math.min(g.y0,q.y0);g.y1=Math.max(g.y1,q.y1)}else cl.push({l:[q],x0:q.x0,y0:q.y0,x1:q.x1,y1:q.y1})}
   const ok0=cl.filter(g=>g.y1-g.y0>=4.5&&g.y1-g.y0<=8.5&&g.x1-g.x0<=16&&g.l.length<=8);
   const dist=g=>{const dx=Math.max(c.x-g.x1,0,g.x0-(c.x+c.w)),dy=Math.max(c.y-g.y1,0,g.y0-(c.y+c.h));return Math.hypot(dx,dy)-(g.x0>=c.x+c.w*.5?1.5:0)};
   // a letter stands clear of the symbol; strokes touching it are part of the symbol
   const ok=big?ok0:ok0.filter(g=>{const dx=Math.max(c.x+1-g.x1,0,g.x0-(c.x+c.w-1)),dy=Math.max(c.y+1-g.y1,0,g.y0-(c.y+c.h-1));return Math.hypot(dx,dy)>=(/^Track/.test(c.name)?.05:.5)});if(!ok.length)continue;
   const g=ok.sort((a,b)=>dist(a)-dist(b))[0];if(dist(g)>9)continue;
   if(near(g.x0-12,g.y0-6,g.x1+12,g.y1+6).some(q=>q.w<=34&&q.h<=16&&q.w>=g.x1-g.x0+1&&q.h>=g.y1-g.y0+1&&q.x0<=g.x0-.3&&q.x1>=g.x1+.3&&q.y0<=g.y0-.3&&q.y1>=g.y1+.3&&(q.cls==='R'||q.cls==='L4'||q.cls==='L3'||q.cls==='LP')))continue;
-  const key=g.l.map(q=>q.cls+':'+Math.round(q.w*2)+'x'+Math.round(q.h*2)+'@'+Math.round((q.x0-g.x0)*2)+','+Math.round((q.y0-g.y0)*2)).sort().join(';');
+  const key=g.l.map(q=>q.cls+':'+Math.round(q.w*2)+'x'+Math.round(q.h*2)+'@'+Math.round((q.x0-g.x0)*2)+','+Math.round((q.y0-g.y0)*2)+(isG({l:[q],x0:q.x0,x1:q.x1,y0:q.y0,y1:q.y1})?'g':'')).sort().join(';');
   c.subK=key;if(!need.has(key))need.set(key,g)}
  for(const [k,g] of need){const ck=dockey+'|'+k;if(subCache.has(ck))continue;
   // read character by character: one glyph per image reads far more reliably than a short word
@@ -2015,13 +2031,16 @@ async function subLetters(pg,P,all,dockey){
    try{for(const h of chs){const pad=1.6,rect={x:h.x0-pad,y:g.y0-pad,w:h.x1-h.x0+pad*2,h:g.y1-g.y0+pad*2};const cv=document.createElement('canvas');cv.width=Math.ceil(rect.w*S)+60;cv.height=Math.ceil(rect.h*S)+40;const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);
      if(h.l.every(q=>q.pts)){ctx.strokeStyle='#000';ctx.lineWidth=Math.max(2,.55*S);ctx.lineCap='round';ctx.lineJoin='round';for(const q of h.l)for(const sp of q.pts){if(!sp||!sp.length)continue;ctx.beginPath();sp.forEach((t,i)=>{const X=(t[0]-rect.x)*S+30,Y=(t[1]-rect.y)*S+20;i?ctx.lineTo(X,Y):ctx.moveTo(X,Y)});ctx.stroke()}}
      else{await pg.render({canvasContext:ctx,viewport:pg.getViewport({scale:S}),transform:[1,0,0,1,-rect.x*S+30,-rect.y*S+20]}).promise}
-     const {data}=await w.recognize(cv);let r=(data.text||'').replace(/\s+/g,'');if(r.length===1&&(data.confidence||0)<40){await w.setParameters({tessedit_pageseg_mode:'8'});const d2=(await w.recognize(cv)).data;await w.setParameters({tessedit_pageseg_mode:'10'});const r2=(d2.text||'').replace(/\s+/g,'');if(!(r2===r&&(data.confidence||0)>=12))r=''}if(r.length!==1){out='';break}out+=r}
+     const {data}=await w.recognize(cv);let r=(data.text||'').replace(/\s+/g,'');if(r.length===1&&(data.confidence||0)<40){await w.setParameters({tessedit_pageseg_mode:'8'});const d2=(await w.recognize(cv)).data;await w.setParameters({tessedit_pageseg_mode:'10'});const r2=(d2.text||'').replace(/\s+/g,'');if(!(r2===r&&(data.confidence||0)>=12))r=''}if(r==='C'&&isG(h))r='G';if(r.length!==1){out='';break}out+=r}
     if(!/^[A-Z]{1,2}\d?$/.test(out)){out='';const pad=1.6,rect={x:g.x0-pad,y:g.y0-pad,w:g.x1-g.x0+pad*2,h:g.y1-g.y0+pad*2};const cv=document.createElement('canvas');cv.width=Math.ceil(rect.w*S)+60;cv.height=Math.ceil(rect.h*S)+40;const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);
      if(g.l.every(q=>q.pts)){ctx.strokeStyle='#000';ctx.lineWidth=Math.max(2,.55*S);ctx.lineCap='round';ctx.lineJoin='round';for(const q of g.l)for(const sp of q.pts){if(!sp||!sp.length)continue;ctx.beginPath();sp.forEach((t,i)=>{const X=(t[0]-rect.x)*S+30,Y=(t[1]-rect.y)*S+20;i?ctx.lineTo(X,Y):ctx.moveTo(X,Y)});ctx.stroke()}
       await w.setParameters({tessedit_pageseg_mode:'7'});const {data}=await w.recognize(cv);const r=(data.text||'').replace(/\s+/g,'');if((data.confidence||0)>=45)out=r}}}
    finally{await w.setParameters({tessedit_pageseg_mode:'11',tessedit_char_whitelist:''})}return out});
   subCache.set(ck,/^[A-Z]{1,2}\d?$/.test(t)&&!/^(PD|PS|OS|VS|MS|SD|HD|WP|GFI|EM|CTR|KPD|J|S|TV|PB)$/.test(t)?t:'')}
- for(const c of hits){if(!c.subK)continue;const L=subCache.get(dockey+'|'+c.subK);if(L)c.name='Fixture type '+L+' – '+c.name.replace(/\s+lighting(\s+fixture)?$/i,'').replace(/\s*\(.*$/,'')}
+ const kp=k=>k.split(';').map(x=>{const m=x.match(/^(\w+):(\d+)x(\d+)@(-?\d+),(-?\d+)(g?)$/);return m?[m[1],+m[2],+m[3],+m[4],+m[5]]:null});
+ const close=(a,b)=>{const A=kp(a),B=kp(b);return A.length===B.length&&A.every((x,i)=>x&&B[i]&&x[0]===B[i][0]&&[1,2,3,4].every(j=>Math.abs(x[j]-B[i][j])<=1))};
+ const readK=[...new Set(hits.map(c=>c.subK).filter(k=>k&&subCache.get(dockey+'|'+k)))];
+ for(const c of hits){if(!c.subK)continue;let L=subCache.get(dockey+'|'+c.subK);if(!L&&/TRACK/i.test(c.name)){const ks=readK.filter(k=>close(k,c.subK));const ls=new Set(ks.map(k=>subCache.get(dockey+'|'+k)));if(ls.size===1)L=[...ls][0]}if(L)c.name='Fixture type '+L+' – '+c.name.replace(/\s+lighting(\s+fixture)?$/i,'').replace(/\s*\(.*$/,'')}
 }
 function ocrLights(P,legend,all,km){km=km||1;
  const out=[],taken=(x,y,w,h)=>all.concat(out).some(c=>c.x<x+w&&c.x+c.w>x&&c.y<y+h&&c.y+c.h>y);
@@ -2058,7 +2077,7 @@ function ocrLights(P,legend,all,km){km=km||1;
  for(const p of sqs){if(taken(p.x0+3,p.y0+3,p.w-6,p.h-6))continue;out.push({name:sn,x:p.x0-1,y:p.y0-1,w:p.w+2,h:p.h+2,sc:1,np:3,tag:1,lin:'sq'+Math.round(p.w/2)})}
  const gc={};for(const c of out)if(c.lin)gc[c.lin]=(gc[c.lin]||0)+1;
  const adj=c=>c.lin&&c.lin[0]!=='s'&&out.some(o=>o!==c&&o.lin===c.lin&&o.x<c.x+c.w+4&&o.x+o.w>c.x-4&&o.y<c.y+c.h+4&&o.y+o.h>c.y-4);
- return out.filter(c=>!c.lin||(gc[c.lin]>=3&&!adj(c)))}
+ out.forEach(c=>{if(c.lin&&gc[c.lin]<3&&!adj(c))c.solo=1});return out.filter(c=>!c.lin||c.solo||(gc[c.lin]>=3&&!adj(c)))}
 function schedTags(T,codes,hm){
  if(!codes||!codes.length||!hm)return[];const cs=new Set(codes),m=T.filter(t=>!t.ocr&&cs.has(t.s.trim()));if(!m.length)return[];
  const at={};for(const t of m)if(Math.abs(t.h-hm)<.6)at[t.s.trim()]=(at[t.s.trim()]||0)+1;
@@ -2149,7 +2168,7 @@ async function autoTakeoff0(force){
    ks.sort((a,b)=>a-b);const km=ks.length>=5?ks[ks.length>>1]:1,kr=ocrDoc?[Math.min(.6,km*.75),Math.max(2.4,km*1.35)]:[.7,1.45];
    let all=[];const FX=/FIXTURE|LIGHT\b|LIGHTS\b|LUMINAIRE|DOWNLIGHT|TROFFER|PENDAN?T|SCONCE|STRIPLIGHT|SKYLIGHT|CANOPY|WALL ?WASH|LIGHT PACK|MONOPOINT|FLAT PANEL/i;for(const e of legend){await tick();if(key!==src.key)return;if(!e.E.length||(ocrDoc&&e.E.length>24)||(codes.length&&FX.test(e.name)&&!/EXIT|EMERGENCY/i.test(e.name)))continue;const m=matchExample(e.E,e.Et,tgt,{...o0,kr});if(!m||(ocrDoc&&(m.asz<(e.E.length>=3?4.5:7)||e.E.length>24)))continue;for(const c of m.cand)all.push({...c,name:e.name})}
    const st=isLt(titles)?schedTags(T,codes,hm):[];const kind=sepKinds?(sheetKind(titles)||new Set(['power'])):null;const lt=T.ocr?[]:legTags(T,legend,kind);const ps=kind&&kind.has('lighting')?plainS(T,swH):[];const fc=!T.ocr&&(!kind||kind.has('special'))?fClassify(P,T,legend):null;if(fc&&fc.out.length)all=all.filter(c=>!fc.names.has(c.name));
-   if(ocrDoc)all=all.concat(ocrLights(P,legend,all,km));if(ocrDoc){try{await subLetters(pg,P,all,key)}catch(e){console.warn(e)}}if(ocrDoc&&inT.length){try{all=all.concat(innerShapeHits(P,inT,all))}catch(e){console.warn(e)}}if(ocrDoc&&iTags.length){try{all=all.concat(innerTagHits(await glyphWords(pg,P,key+':'+n),P,all,iTags))}catch(e){console.warn(e)}}if(ocrDoc&&swT){try{const sh=switchGlyphHits(P,swT,all);await labelSwitchSubs(sh,key);all=all.concat(sh)}catch(e){console.warn(e)}}if(ocrDoc&&Object.keys(gTags).length){try{all=all.concat(glyphTagHits(await glyphWords(pg,P,key+':'+n),P,all,gTags))}catch(e){console.warn(e)}}all.forEach(c=>c.src='vec');const S_=(a,n)=>a.map(c=>(c.src=n,c));all=gfciFix(dedupeM(all.concat(S_(fc&&fc.out.length?fc.out:[],'fc'),S_(st.length?st:boxedTags(P,T).filter(c=>!codes.length||!/^Fixture type /.test(c.name)||codes.includes(c.name.slice(13))),'st'),S_(switchTags(P,T),'sw'),S_(lt,'lt'),S_(ps,'ps'))),T);if(kind)all=all.filter(c=>/^Fixture type/.test(c.name)?kind.has('lighting'):allowed(kind,catOf(c.name)));
+   if(ocrDoc)all=all.concat(ocrLights(P,legend,all,km));if(ocrDoc){try{await subLetters(pg,P,all,key)}catch(e){console.warn(e)}all=all.filter(c=>!c.solo||/^Fixture type /.test(c.name))}if(ocrDoc){try{const qh=quadHits(P,legend,all);if(qh.length){all=all.filter(c=>!qh.some(q=>c.x<q.x+q.w&&c.x+c.w>q.x&&c.y<q.y+q.h&&c.y+c.h>q.y&&/RECEPTACLE|OUTLET/i.test(c.name)&&c.name!==q.name)).filter(c=>!(c.name===qh[0].name&&qh.some(q=>Math.abs(c.x+c.w/2-q.x-q.w/2)<4&&Math.abs(c.y+c.h/2-q.y-q.h/2)<4)));all=all.concat(qh)}}catch(e){console.warn(e)}}if(ocrDoc&&inT.length){try{all=all.concat(innerShapeHits(P,inT,all))}catch(e){console.warn(e)}}if(ocrDoc&&iTags.length){try{all=all.concat(innerTagHits(await glyphWords(pg,P,key+':'+n),P,all,iTags))}catch(e){console.warn(e)}}if(ocrDoc&&swT){try{const sh=switchGlyphHits(P,swT,all);await labelSwitchSubs(sh,key);all=all.concat(sh)}catch(e){console.warn(e)}}if(ocrDoc&&Object.keys(gTags).length){try{all=all.concat(glyphTagHits(await glyphWords(pg,P,key+':'+n),P,all,gTags))}catch(e){console.warn(e)}}all.forEach(c=>c.src='vec');const S_=(a,n)=>a.map(c=>(c.src=n,c));all=gfciFix(dedupeM(all.concat(S_(fc&&fc.out.length?fc.out:[],'fc'),S_(st.length?st:boxedTags(P,T).filter(c=>!codes.length||!/^Fixture type /.test(c.name)||codes.includes(c.name.slice(13))),'st'),S_(switchTags(P,T),'sw'),S_(lt,'lt'),S_(ps,'ps'))),T);if(kind)all=all.filter(c=>/^Fixture type/.test(c.name)?kind.has('lighting'):allowed(kind,catOf(c.name)));
    if(!T.ocr&&!demo){try{const r=await runsOf(pg,T);try{{const u1=unlistedCircles(P,all,T).concat(unlistedSyms(P,runsOf.kept,all,T));var uAll=u1.concat(unlistedRepeats(P,all,T,u1))}for(const u0 of uAll){const u=u0.tx!=null?u0:{...u0,tx:txNear(T,u0)};if(u.tx&&T.some(t=>u.tx.includes(t.s.trim())&&t.x+t.w/2>u.x-4&&t.x+t.w/2<u.x+u.w+12&&t.y+t.h/2>u.y-14&&t.y+t.h/2<u.y+u.h+14&&all.some(c=>c.x<t.x+t.w&&c.x+c.w>t.x&&c.y<t.y+t.h&&c.y+c.h>t.y)))continue;{const tg=u.tx&&T.find(t=>t.s.trim()===u.tx&&t.x+t.w/2>u.x-4&&t.x+t.w/2<u.x+u.w+12&&t.y+t.h/2>u.y-14&&t.y+t.h/2<u.y+u.h+14);u.tagH=tg?tg.h:0}u.inside=!!u.tx&&T.some(t=>t.x+t.w/2>u.x&&t.x+t.w/2<u.x+u.w&&t.y+t.h/2>u.y&&t.y+t.h/2<u.y+u.h&&u.tx.includes(t.s.trim()));if(u0.tx==null&&u.tx)u.k+='-'+u.tx;(unl[u.k]=unl[u.k]||[]).push({...u,n,d:demo||inDemo(u,titles)?1:0})}}catch(e){console.warn(e)}if(Object.keys(r).length)runs[n]=Object.fromEntries(Object.entries(r).map(([k,v])=>[k==='Branch circuit'&&kind?'Branch circuit ('+[...kind].join(' / ')+' sheets)':k,Math.round(v)]));await detectScale(n)}catch(e){console.warn(e)}}
    if(!codes.filter(c=>c!=='EM').length&&all.some(c=>/^Fixture type /.test(c.name)))for(const c of all){const m=c.name.match(/^Fixture type ([A-Z]{1,3}\d?)$/);if(!m)continue;if(!(m[1] in legWord))legWord[m[1]]=await legendWordFor(m[1],legend);if(legWord[m[1]])c.name=legWord[m[1]]}
    pages[n]=all.map(c=>({n:c.name,x:+c.x.toFixed(1),y:+c.y.toFixed(1),w:+c.w.toFixed(1),h:+c.h.toFixed(1),d:demo||inDemo(c,titles)?1:0}))}
