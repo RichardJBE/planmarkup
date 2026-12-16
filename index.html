@@ -1450,12 +1450,23 @@ async function pathsOf(pg,key){
  for(let i=0;i<ol.fnArray.length;i++){const f=ol.fnArray[i],a=ol.argsArray[i];
   if(f===O.save)st.push(ctm);else if(f===O.restore)ctm=st.pop()||ctm;else if(f===O.transform)ctm=mulM(ctm,a);
   else if(f===O.paintFormXObjectBegin){st.push(ctm);if(a&&a[0])ctm=mulM(ctm,a[0])}else if(f===O.paintFormXObjectEnd)ctm=st.pop()||ctm;
-  else if(f===O.constructPath){const ops=a[0],cs=a[1];let k=0,x0=1e9,y0=1e9,x1=-1e9,y1=-1e9;const pt=(x,y)=>{if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y};
-   for(const op of ops){if(op===O.rectangle){pt(cs[k],cs[k+1]);pt(cs[k]+cs[k+2],cs[k+1]+cs[k+3]);k+=4}else{const n=N[op]??0;for(let j=0;j<n;j+=2)pt(cs[k+j],cs[k+j+1]);k+=n}}
-   if(x1<x0)continue;const M=mulM(v.transform,ctm),T=(x,y)=>[M[0]*x+M[2]*y+M[4],M[1]*x+M[3]*y+M[5]];
-   const q=[T(x0,y0),T(x1,y1),T(x0,y1),T(x1,y0)],X0=Math.min(q[0][0],q[1][0],q[2][0],q[3][0]),X1=Math.max(q[0][0],q[1][0],q[2][0],q[3][0]),Y0=Math.min(q[0][1],q[1][1],q[2][1],q[3][1]),Y1=Math.max(q[0][1],q[1][1],q[2][1],q[3][1]);
-   if(X1-X0>300||Y1-Y0>300)continue;
-   const sg=ops.join(','),p={sig:sg,cls:sigCls(sg),x0:X0,y0:Y0,x1:X1,y1:Y1,cx:(X0+X1)/2,cy:(Y0+Y1)/2,w:X1-X0,h:Y1-Y0};paths.push(p);
+  else if(f===O.constructPath){const ops=a[0],cs=a[1];let k=0;const M=mulM(v.transform,ctm),T=(x,y)=>[M[0]*x+M[2]*y+M[4],M[1]*x+M[3]*y+M[5]];
+   // split the batch into subpaths (each moveTo or rectangle starts one), with page-space boxes
+   const sub=[];let cur=null;const pt=(x,y)=>{const t=T(x,y);cur.pts.push(t);if(t[0]<cur.x0)cur.x0=t[0];if(t[0]>cur.x1)cur.x1=t[0];if(t[1]<cur.y0)cur.y0=t[1];if(t[1]>cur.y1)cur.y1=t[1]};const nw=()=>{cur={ops:[],pts:[],x0:1e9,y0:1e9,x1:-1e9,y1:-1e9};sub.push(cur)};
+   for(const op of ops){if(op===O.rectangle){nw();cur.ops.push(op);pt(cs[k],cs[k+1]);pt(cs[k]+cs[k+2],cs[k+1]);pt(cs[k]+cs[k+2],cs[k+1]+cs[k+3]);pt(cs[k],cs[k+1]+cs[k+3]);pt(cs[k],cs[k+1]);k+=4;cur=null;continue}
+    if(op===O.moveTo||!cur)nw();cur.ops.push(op);const n=N[op]??0;for(let j=0;j<n;j+=2)pt(cs[k+j],cs[k+j+1]);k+=n}
+   const sb=sub.filter(q=>q.x1>=q.x0);if(!sb.length)continue;
+   const U={x0:Math.min(...sb.map(q=>q.x0)),y0:Math.min(...sb.map(q=>q.y0)),x1:Math.max(...sb.map(q=>q.x1)),y1:Math.max(...sb.map(q=>q.y1))};
+   let groups=[sb];
+   // a batch spread over the sheet holds many separate strokes (pdf.js joins same-style paths): keep touching pieces together, part the rest
+   if(sb.length>1&&(U.x1-U.x0>40||U.y1-U.y0>40)){groups=[];const G=new Map(),C2=20,cells=q=>{const l=[];for(let i=Math.floor(q.x0/C2);i<=Math.floor(q.x1/C2);i++)for(let j=Math.floor(q.y0/C2);j<=Math.floor(q.y1/C2);j++)l.push(i+':'+j);return l};
+    for(const q of sb){let g=null;if(q.x1-q.x0<=30&&q.y1-q.y0<=30)for(const c of cells(q)){for(const o of G.get(c)||[]){if(o.x1-o.x0>30||o.y1-o.y0>30)continue;if(q.x0<=o.x1+.3&&q.x1>=o.x0-.3&&q.y0<=o.y1+.3&&q.y1>=o.y0-.3){const nx0=Math.min(o.x0,q.x0),nx1=Math.max(o.x1,q.x1),ny0=Math.min(o.y0,q.y0),ny1=Math.max(o.y1,q.y1);if(nx1-nx0<=30&&ny1-ny0<=30){g=o;break}}}if(g)break}
+     if(g){g.l.push(q);g.x0=Math.min(g.x0,q.x0);g.x1=Math.max(g.x1,q.x1);g.y0=Math.min(g.y0,q.y0);g.y1=Math.max(g.y1,q.y1)}else{g={l:[q],x0:q.x0,y0:q.y0,x1:q.x1,y1:q.y1};groups.push(g)}
+     for(const c of cells(g))(G.get(c)||G.set(c,[]).get(c)).push(g)}
+    groups=groups.map(g=>g.l)}
+   for(const l of groups){const X0=Math.min(...l.map(q=>q.x0)),Y0=Math.min(...l.map(q=>q.y0)),X1=Math.max(...l.map(q=>q.x1)),Y1=Math.max(...l.map(q=>q.y1));
+    if(X1-X0>300||Y1-Y0>300)continue;
+    const sg=l.length===sb.length?ops.join(','):l.map(q=>q.ops.join(',')).join(','),p={sig:sg,cls:sigCls(sg),x0:X0,y0:Y0,x1:X1,y1:Y1,cx:(X0+X1)/2,cy:(Y0+Y1)/2,w:X1-X0,h:Y1-Y0};if(X1-X0<=9&&Y1-Y0<=9)p.pts=l.map(q=>q.pts);paths.push(p)}
   }}
  // a short line drawn as two touching pieces (common where a symbol's stem crosses a circle) is one line
  const mergeShort=(hz)=>{const L=paths.filter(p=>p.cls==='L1'&&(hz?p.h<.6&&p.w>0:p.w<.6&&p.h>0)&&Math.max(p.w,p.h)<20);
@@ -1591,7 +1602,7 @@ $('autoAdd').onclick=()=>{
 Object.defineProperty(window.__pm,"page",{get:()=>pageObj});Object.assign(window.__pm,{scanTakeoff,scanLegend,scanRaster,rasterFind,isScanPage,ocrScan,pageImgScale,unlistedCircles,unlistedSyms,fClassify,legTags,plainS,dedupeM,gfciFix,runsOf,ocrRect,pagePaths,pathsOf,matchExample,txtIndex,textOf,autoTakeoff,learnLegend,vecMatches,autoFrom,shapeMatches,pageRaster,autoList:()=>autoList(),pageText,get autoP(){return autoP}});
 $('autoNames').innerHTML=[...new Set(SYMS.map(s=>s.n).concat(Object.values(TAGN)))].map(n=>`<option value="${esc(n)}">`).join('');
 // ---------- automatic takeoff: learn symbols from the legend, count every electrical plan sheet ----------
-const AUTO_V=78;let ATD=null,atRun=null,atMsg='';
+const AUTO_V=90;let ATD=null,atRun=null,atMsg='';
 const atKey=()=>'pmauto:'+src.key,atxKey=n=>'pmax:'+src.key+':'+n;
 const STOPW=new Set('general purpose wall mounted ceiling device unit or with on off the and for type of a new field configurable sliding'.split(' '));
 function nameToks(n,base){let t=String(n).toLowerCase();if(base)t=t.replace(/\(.*?\)/g,' ');t=t.replace(/[()\/,.]/g,' ').replace(/\b([34])\s*-\s*way\b/g,'$1way').replace(/quadr[au]plex/g,'quad').replace(/audio\s+visual/g,'horn strobe').replace(/notification\s+(device\s+)?visual/g,'strobe').replace(/\bdetection\b/g,'smoke detector');
@@ -1854,6 +1865,42 @@ function legTags(T,legend,kind){
  return out;
 }
 // light fixtures on sheets whose text is drawn as strokes (no tags to read): find them by shape
+// lights whose legend says "letter subscript indicates fixture type": read the small drawn letter beside each one
+const subCache=new Map();
+async function subLetters(pg,P,all,dockey){
+ const LT=/DOWNLIGHT|LINEAR|2.?X.?2|SCONCE|PENDANT|EXIT|EMERGENCY|FAN|LIGHTING FIXTURE|LIGHT FIXTURE/i;const hits=all.filter(c=>LT.test(c.name)&&!/^Fixture type /.test(c.name));if(!hits.length)return;
+ const near=(x0,y0,x1,y1)=>{const l=new Set();for(let i=Math.floor(x0/P.CELL);i<=Math.floor(x1/P.CELL);i++)for(let j=Math.floor(y0/P.CELL);j<=Math.floor(y1/P.CELL);j++){const q=P.grid.get(i+':'+j);if(q)for(const x of q)l.add(x)}return[...l]};
+ const need=new Map();
+ for(const c of hits){const big=Math.min(c.w,c.h)>24,R=12;
+  let sm=near(c.x-R,c.y-R,c.x+c.w+R,c.y+c.h+R).filter(q=>Math.max(q.w,q.h)<=8.5&&Math.max(q.w,q.h)>=1.5&&q.cx>c.x-R&&q.cx<c.x+c.w+R&&q.cy>c.y-R&&q.cy<c.y+c.h+R);
+  sm=sm.filter(q=>big?!(q.cx<c.x+c.w*.45||q.cy<c.y+c.h*.45)||!(q.cx>c.x&&q.cx<c.x+c.w&&q.cy>c.y&&q.cy<c.y+c.h):!(q.cx>c.x+1&&q.cx<c.x+c.w-1&&q.cy>c.y+1&&q.cy<c.y+c.h-1));
+  // glyph clusters
+  const cl=[];for(const q of sm.sort((a,b)=>a.x0-b.x0)){const g=cl.find(g=>q.x0<=g.x1+2.4&&q.x1>=g.x0-2.4&&q.y0<=g.y1+1.2&&q.y1>=g.y0-1.2);if(g){g.l.push(q);g.x0=Math.min(g.x0,q.x0);g.x1=Math.max(g.x1,q.x1);g.y0=Math.min(g.y0,q.y0);g.y1=Math.max(g.y1,q.y1)}else cl.push({l:[q],x0:q.x0,y0:q.y0,x1:q.x1,y1:q.y1})}
+  const ok0=cl.filter(g=>g.y1-g.y0>=4.5&&g.y1-g.y0<=8.5&&g.x1-g.x0<=16&&g.l.length<=8);
+  const dist=g=>{const dx=Math.max(c.x-g.x1,0,g.x0-(c.x+c.w)),dy=Math.max(c.y-g.y1,0,g.y0-(c.y+c.h));return Math.hypot(dx,dy)-(g.x0>=c.x+c.w*.5?1.5:0)};
+  // a letter stands clear of the symbol; strokes touching it are part of the symbol
+  const ok=big?ok0:ok0.filter(g=>{const dx=Math.max(c.x+1-g.x1,0,g.x0-(c.x+c.w-1)),dy=Math.max(c.y+1-g.y1,0,g.y0-(c.y+c.h-1));return Math.hypot(dx,dy)>=.5});if(!ok.length)continue;
+  const g=ok.sort((a,b)=>dist(a)-dist(b))[0];if(dist(g)>9)continue;
+  if(near(g.x0-12,g.y0-6,g.x1+12,g.y1+6).some(q=>q.w<=34&&q.h<=16&&q.w>=g.x1-g.x0+1&&q.h>=g.y1-g.y0+1&&q.x0<=g.x0-.3&&q.x1>=g.x1+.3&&q.y0<=g.y0-.3&&q.y1>=g.y1+.3&&(q.cls==='R'||q.cls==='L4'||q.cls==='L3'||q.cls==='LP')))continue;
+  const key=g.l.map(q=>q.cls+':'+Math.round(q.w*2)+'x'+Math.round(q.h*2)+'@'+Math.round((q.x0-g.x0)*2)+','+Math.round((q.y0-g.y0)*2)).sort().join(';');
+  c.subK=key;if(!need.has(key))need.set(key,g)}
+ for(const [k,g] of need){const ck=dockey+'|'+k;if(subCache.has(ck))continue;
+  // read character by character: one glyph per image reads far more reliably than a short word
+  const chs=[];for(const q of [...g.l].sort((a,b)=>a.x0-b.x0)){const h=chs.find(h=>q.x0<=h.x1+.5&&q.x1>=h.x0-.5);if(h){h.l.push(q);h.x0=Math.min(h.x0,q.x0);h.x1=Math.max(h.x1,q.x1);h.y0=Math.min(h.y0,q.y0);h.y1=Math.max(h.y1,q.y1)}else chs.push({l:[q],x0:q.x0,x1:q.x1,y0:q.y0,y1:q.y1})}
+  chs.sort((a,b)=>a.x0-b.x0);
+  const S=12,t=chs.length>3?'':await ocrRun(async()=>{const w=await ocrWorker();let out='';
+   await w.setParameters({tessedit_pageseg_mode:'10',tessedit_char_whitelist:'ABCDEFGHJKLMNPRSTUVWXYZ0123456789'});
+   try{for(const h of chs){const pad=1.6,rect={x:h.x0-pad,y:g.y0-pad,w:h.x1-h.x0+pad*2,h:g.y1-g.y0+pad*2};const cv=document.createElement('canvas');cv.width=Math.ceil(rect.w*S)+60;cv.height=Math.ceil(rect.h*S)+40;const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);
+     if(h.l.every(q=>q.pts)){ctx.strokeStyle='#000';ctx.lineWidth=Math.max(2,.55*S);ctx.lineCap='round';ctx.lineJoin='round';for(const q of h.l)for(const sp of q.pts){if(!sp||!sp.length)continue;ctx.beginPath();sp.forEach((t,i)=>{const X=(t[0]-rect.x)*S+30,Y=(t[1]-rect.y)*S+20;i?ctx.lineTo(X,Y):ctx.moveTo(X,Y)});ctx.stroke()}}
+     else{await pg.render({canvasContext:ctx,viewport:pg.getViewport({scale:S}),transform:[1,0,0,1,-rect.x*S+30,-rect.y*S+20]}).promise}
+     const {data}=await w.recognize(cv);const r=(data.text||'').replace(/\s+/g,'');if(r.length!==1||(data.confidence||0)<40){out='';break}out+=r}
+    if(!/^[A-Z]{1,2}\d?$/.test(out)){out='';const pad=1.6,rect={x:g.x0-pad,y:g.y0-pad,w:g.x1-g.x0+pad*2,h:g.y1-g.y0+pad*2};const cv=document.createElement('canvas');cv.width=Math.ceil(rect.w*S)+60;cv.height=Math.ceil(rect.h*S)+40;const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);
+     if(g.l.every(q=>q.pts)){ctx.strokeStyle='#000';ctx.lineWidth=Math.max(2,.55*S);ctx.lineCap='round';ctx.lineJoin='round';for(const q of g.l)for(const sp of q.pts){if(!sp||!sp.length)continue;ctx.beginPath();sp.forEach((t,i)=>{const X=(t[0]-rect.x)*S+30,Y=(t[1]-rect.y)*S+20;i?ctx.lineTo(X,Y):ctx.moveTo(X,Y)});ctx.stroke()}
+      await w.setParameters({tessedit_pageseg_mode:'7'});const {data}=await w.recognize(cv);const r=(data.text||'').replace(/\s+/g,'');if((data.confidence||0)>=45)out=r}}}
+   finally{await w.setParameters({tessedit_pageseg_mode:'11',tessedit_char_whitelist:''})}return out});
+  subCache.set(ck,/^[A-Z]{1,2}\d?$/.test(t)&&!/^(PD|PS|OS|VS|MS|SD|HD|WP|GFI|EM|CTR|KPD|J|S|TV|PB)$/.test(t)?t:'')}
+ for(const c of hits){if(!c.subK)continue;const L=subCache.get(dockey+'|'+c.subK);if(L)c.name='Fixture type '+L+' – '+c.name.replace(/\s+lighting(\s+fixture)?$/i,'').replace(/\s*\(.*$/,'')}
+}
 function ocrLights(P,legend,all,km){km=km||1;
  const out=[],taken=(x,y,w,h)=>all.concat(out).some(c=>c.x<x+w&&c.x+c.w>x&&c.y<y+h&&c.y+c.h>y);
  const near=(p,r)=>{const l=new Set();for(let i=Math.floor((p.cx-r)/P.CELL);i<=Math.floor((p.cx+r)/P.CELL);i++)for(let j=Math.floor((p.cy-r)/P.CELL);j<=Math.floor((p.cy+r)/P.CELL);j++){const q=P.grid.get(i+':'+j);if(q)for(const x of q)l.add(x)}return[...l]};
@@ -1862,8 +1909,18 @@ function ocrLights(P,legend,all,km){km=km||1;
  if(D)for(const p of P.paths){if(!p.cls||!(p.cls[0]==='C'||p.cls==='LP')||Math.abs(p.w-p.h)>p.w*.15||p.w<D*.95||p.w>D*1.4)continue;
   if(near(p,p.w).some(q=>q!==p&&Math.max(q.w,q.h)<p.w*.8&&q.cx>p.x0&&q.cx<p.x1&&q.cy>p.y0&&q.cy<p.y1&&Math.max(q.w,q.h)>p.w*.15))continue;
   if(taken(p.x0+p.w*.2,p.y0+p.h*.2,p.w*.6,p.h*.6))continue;out.push({name:dl.name,x:p.x0-1,y:p.y0-1,w:p.w+2,h:p.h+2,sc:1,np:3,tag:1})}
+ {const ex=legend.find(e=>/EXIT/i.test(e.name));if(ex)for(const p of P.paths){if(!p.cls||!(p.cls[0]==='C'||p.cls==='LP')||Math.abs(p.w-p.h)>p.w*.12||p.w<8||p.w>17)continue;
+   const d=near(p,p.w).filter(q=>q!==p&&q.cx>p.x0&&q.cx<p.x1&&q.cy>p.y0&&q.cy<p.y1&&Math.abs(q.w-q.h)<q.w*.15&&q.w>p.w*.55&&q.w<p.w*.85&&Math.abs(q.cx-p.cx)<p.w*.12&&Math.abs(q.cy-p.cy)<p.w*.12);
+   if(d.length<2)continue;if(taken(p.x0+p.w*.2,p.y0+p.h*.2,p.w*.6,p.h*.6))continue;out.push({name:ex.name,x:p.x0-1,y:p.y0-1,w:p.w+2,h:p.h+2,sc:1,np:3,tag:1})}}
  const lin=legend.find(e=>/LINEAR|STRIP/i.test(e.name)),ln=lin?lin.name:'Linear LED lighting fixture';
  for(const p of P.paths){if(p.cls!=='R')continue;const a=Math.min(p.w,p.h),b=Math.max(p.w,p.h);if(a<5||a>16||b<30||b>220||b/a<3)continue;if(taken(p.x0+2,p.y0+2,p.w-4,p.h-4))continue;out.push({name:ln,x:p.x0-1,y:p.y0-1,w:p.w+2,h:p.h+2,sc:1,np:3,tag:1,lin:Math.round(a)+'x'+Math.round(b/3)})}
+ {const th=P.paths.filter(p=>(p.cls==='L2'||p.cls==='L3'||p.cls==='L1'||p.cls==='LP')&&((p.h<=8&&p.w>=20&&p.w<=220)||(p.w<=8&&p.h>=20&&p.h<=220)));const used=new Set();
+  for(const t of th){if(used.has(t))continue;const hz=t.w>t.h;let x0=t.x0,y0=t.y0,x1=t.x1,y1=t.y1;const comp=[t];let grew=true;
+   while(grew&&comp.length<8){grew=false;for(const o of th){if(comp.includes(o)||used.has(o)||(o.w>o.h)!==hz)continue;if(hz?(Math.abs(o.x0-t.x0)>4||Math.abs(o.x1-t.x1)>4):(Math.abs(o.y0-t.y0)>4||Math.abs(o.y1-t.y1)>4))continue;if(o.x0<=x1+3&&o.x1>=x0-3&&o.y0<=y1+3&&o.y1>=y0-3){comp.push(o);x0=Math.min(x0,o.x0);y0=Math.min(y0,o.y0);x1=Math.max(x1,o.x1);y1=Math.max(y1,o.y1);grew=true}}}
+   const a=hz?y1-y0:x1-x0,b=hz?x1-x0:y1-y0;if(comp.length<2||a<3||a>16||b<30||b>220||b/a<4)continue;
+   const caps=P.paths.filter(q=>Math.max(q.w,q.h)<=a+1.5&&Math.min(q.w,q.h)<=3.5&&(hz?q.h>=a*.6&&(Math.abs(q.cx-x0)<3||Math.abs(q.cx-x1)<3)&&q.cy>y0-1&&q.cy<y1+1:q.w>=a*.6&&(Math.abs(q.cy-y0)<3||Math.abs(q.cy-y1)<3)&&q.cx>x0-1&&q.cx<x1+1));
+   const ends=new Set(caps.map(q=>hz?(Math.abs(q.cx-x0)<3?0:1):(Math.abs(q.cy-y0)<3?0:1)));if(ends.size<2)continue;
+   comp.forEach(o=>used.add(o));if(taken(x0+1,y0+1,x1-x0-2,y1-y0-2))continue;out.push({name:ln,x:x0-1,y:y0-1,w:x1-x0+2,h:y1-y0+2,sc:1,np:3,tag:1,lin:Math.round(a)+'x'+Math.round(b/3)})}}
  const sq=legend.find(e=>/2.?X.?2/i.test(e.name)),sn=sq?sq.name:"2'x2' LED lighting fixture";
  const sqs=P.paths.filter(p=>(p.cls==='R'||p.cls==='L3'||(p.cls==='LP'&&p.sig.split(',').filter(x=>x==='14').length<=8))&&Math.abs(p.w-p.h)<=p.w*.06&&p.w>=30&&p.w<=70);
  {const H=P.paths.filter(p=>p.h<3&&p.w>=30&&p.w<=70&&p.cls!=='C'),V=P.paths.filter(p=>p.w<3&&p.h>=30&&p.h<=70&&p.cls!=='C');
@@ -1948,6 +2005,11 @@ async function autoTakeoff0(force){
   if(ocrOK){const sc=await scanTakeoff(key);if(key!==src.key)return;if(sc){ATD=sc;store.set('pmlegk:'+key,[]);store.set(atKey(),ATD);atStatus(atSummaryLine());return}}
   RUNL={};const legWord={};const legend=await learnLegend();if(key!==src.key)return;
   const have=new Set(Object.values(SYM).map(s=>normN(s.n))),lk=[];for(const e of legend){if(!e.img||have.has(normN(e.name)))continue;have.add(normN(e.name));const r={k:e.k,n:e.name,w:+e.w.toFixed(2),h:+e.h.toFixed(2),img:e.img,at:Date.now()};store.set(LSK+e.k,r);lsRegister(r);lk.push(e.k)}store.set('pmlegk:'+key,lk);lsSetCurrent();if(lk.length)toast(`Added ${lk.length} new symbol${lk.length===1?'':'s'} from this plan's legend to the palette.`,5000);
+  // "letter subscript indicates fixture type": the legend draws a sample letter beside each light; match the symbol without it
+  for(const e of legend){if(!e.E||e.E.length<2||!/FIXTURE|LIGHT|SCONCE|PENDANT|DOWNLIGHT|EXIT|FAN/i.test(e.name))continue;
+   const m=[...e.E].sort((x,y)=>y.w*y.h-x.w*x.h)[0],S=Math.max(m.w,m.h);if(S<6)continue;
+   const sub=e.E.filter(q=>q!==m&&Math.max(q.w,q.h)<=Math.min(8,S*.75)&&q.x0>=m.x1-S*.25&&q.cy<m.cy+S*.1&&q.y0<m.y0+S*.5);
+   if(sub.length&&sub.length<=4&&e.E.length-sub.length>=1){const keep=e.E.filter(q=>!sub.includes(q));e.E=keep;e.sub=1}}
   const codes=await readSchedule();if(codes.length)console.log('AT sched',codes.join(','));const pp=await planPages([...new Set(legend.map(e=>e.page))]),pages={},runs={},unl={};let swH=0;{const hs=[];for(const q of pp){if(!(q.titles||[]).some(t=>/LIGHTING/i.test(t.s)&&/PLAN/i.test(t.s)))continue;const T=await textOf(await pdf.getPage(q.n),key+':'+q.n);for(const t of T){if(t.ocr||t.s.trim()!=='S')continue;const u=T.find(u=>u!==t&&/^[A-Z0-9]{1,2}$/.test(u.s.trim())&&u.h<t.h*.95&&u.x>=t.x+t.w-1.5&&u.x<=t.x+t.w+t.h*.6&&u.y+u.h/2>t.y+t.h*.35&&u.y<t.y+t.h*1.2);if(u)hs.push(t.h)}}if(hs.length>=3){hs.sort((a,b)=>a-b);swH=hs[hs.length>>1]}}const sepKinds=(()=>{const ks=pp.map(q=>sheetKind(q.titles)).filter(Boolean);return ks.some(k=>k.has('lighting')&&!k.has('power'))&&ks.some(k=>!k.has('lighting'))})();const isLt0=ts=>ts&&ts.some(t=>/LIGHTING/i.test(t.s)&&/PLAN/i.test(t.s)),anyLt=pp.some(q=>isLt0(q.titles)),isLt=ts=>anyLt?isLt0(ts):true;let hm=0;
   if(codes.length){const cs=new Set(codes),hc={};for(const q of pp){if(!isLt(q.titles))continue;const T=await textOf(await pdf.getPage(q.n),key+':'+q.n);for(const t of T)if(!t.ocr&&cs.has(t.s.trim())){const k=Math.round(t.h*2)/2;hc[k]=(hc[k]||0)+1}}const e=Object.entries(hc).sort((a,b)=>b[1]-a[1])[0];if(e)hm=+e[0]}
   for(const {n,titles,demo} of pp){if(await sheetInfo(n).then(i=>i.oneLine))continue;atStatus('Counting page '+n+'…');const pg=await pdf.getPage(n),P=await pathsOf(pg,key+':'+n),T=await textOf(pg,key+':'+n),tgt={...P,tg:txtIndex(T,P.CELL)};
@@ -1956,7 +2018,7 @@ async function autoTakeoff0(force){
    ks.sort((a,b)=>a-b);const km=ks.length>=5?ks[ks.length>>1]:1,kr=ocrDoc?[Math.min(.6,km*.75),Math.max(2.4,km*1.35)]:[.7,1.45];
    let all=[];const FX=/FIXTURE|LIGHT\b|LIGHTS\b|LUMINAIRE|DOWNLIGHT|TROFFER|PENDAN?T|SCONCE|STRIPLIGHT|SKYLIGHT|CANOPY|WALL ?WASH|LIGHT PACK|MONOPOINT|FLAT PANEL/i;for(const e of legend){await tick();if(key!==src.key)return;if(!e.E.length||(ocrDoc&&e.E.length>24)||(codes.length&&FX.test(e.name)&&!/EXIT|EMERGENCY/i.test(e.name)))continue;const m=matchExample(e.E,e.Et,tgt,{...o0,kr});if(!m||(ocrDoc&&(m.asz<(e.E.length>=3?4.5:7)||e.E.length>24)))continue;for(const c of m.cand)all.push({...c,name:e.name})}
    const st=isLt(titles)?schedTags(T,codes,hm):[];const kind=sepKinds?(sheetKind(titles)||new Set(['power'])):null;const lt=T.ocr?[]:legTags(T,legend,kind);const ps=kind&&kind.has('lighting')?plainS(T,swH):[];const fc=!T.ocr&&(!kind||kind.has('special'))?fClassify(P,T,legend):null;if(fc&&fc.out.length)all=all.filter(c=>!fc.names.has(c.name));
-   if(ocrDoc)all=all.concat(ocrLights(P,legend,all,km));all.forEach(c=>c.src='vec');const S_=(a,n)=>a.map(c=>(c.src=n,c));all=gfciFix(dedupeM(all.concat(S_(fc&&fc.out.length?fc.out:[],'fc'),S_(st.length?st:boxedTags(P,T).filter(c=>!codes.length||!/^Fixture type /.test(c.name)||codes.includes(c.name.slice(13))),'st'),S_(switchTags(P,T),'sw'),S_(lt,'lt'),S_(ps,'ps'))),T);if(kind)all=all.filter(c=>/^Fixture type/.test(c.name)?kind.has('lighting'):allowed(kind,catOf(c.name)));
+   if(ocrDoc)all=all.concat(ocrLights(P,legend,all,km));if(ocrDoc){try{await subLetters(pg,P,all,key)}catch(e){console.warn(e)}}all.forEach(c=>c.src='vec');const S_=(a,n)=>a.map(c=>(c.src=n,c));all=gfciFix(dedupeM(all.concat(S_(fc&&fc.out.length?fc.out:[],'fc'),S_(st.length?st:boxedTags(P,T).filter(c=>!codes.length||!/^Fixture type /.test(c.name)||codes.includes(c.name.slice(13))),'st'),S_(switchTags(P,T),'sw'),S_(lt,'lt'),S_(ps,'ps'))),T);if(kind)all=all.filter(c=>/^Fixture type/.test(c.name)?kind.has('lighting'):allowed(kind,catOf(c.name)));
    if(!T.ocr&&!demo){try{const r=await runsOf(pg,T);try{{const u1=unlistedCircles(P,all,T).concat(unlistedSyms(P,runsOf.kept,all,T));var uAll=u1.concat(unlistedRepeats(P,all,T,u1))}for(const u0 of uAll){const u=u0.tx!=null?u0:{...u0,tx:txNear(T,u0)};if(u.tx&&T.some(t=>u.tx.includes(t.s.trim())&&t.x+t.w/2>u.x-4&&t.x+t.w/2<u.x+u.w+12&&t.y+t.h/2>u.y-14&&t.y+t.h/2<u.y+u.h+14&&all.some(c=>c.x<t.x+t.w&&c.x+c.w>t.x&&c.y<t.y+t.h&&c.y+c.h>t.y)))continue;{const tg=u.tx&&T.find(t=>t.s.trim()===u.tx&&t.x+t.w/2>u.x-4&&t.x+t.w/2<u.x+u.w+12&&t.y+t.h/2>u.y-14&&t.y+t.h/2<u.y+u.h+14);u.tagH=tg?tg.h:0}u.inside=!!u.tx&&T.some(t=>t.x+t.w/2>u.x&&t.x+t.w/2<u.x+u.w&&t.y+t.h/2>u.y&&t.y+t.h/2<u.y+u.h&&u.tx.includes(t.s.trim()));if(u0.tx==null&&u.tx)u.k+='-'+u.tx;(unl[u.k]=unl[u.k]||[]).push({...u,n,d:demo||inDemo(u,titles)?1:0})}}catch(e){console.warn(e)}if(Object.keys(r).length)runs[n]=Object.fromEntries(Object.entries(r).map(([k,v])=>[k==='Branch circuit'&&kind?'Branch circuit ('+[...kind].join(' / ')+' sheets)':k,Math.round(v)]));await detectScale(n)}catch(e){console.warn(e)}}
    if(!codes.filter(c=>c!=='EM').length&&all.some(c=>/^Fixture type /.test(c.name)))for(const c of all){const m=c.name.match(/^Fixture type ([A-Z]{1,3}\d?)$/);if(!m)continue;if(!(m[1] in legWord))legWord[m[1]]=await legendWordFor(m[1],legend);if(legWord[m[1]])c.name=legWord[m[1]]}
    pages[n]=all.map(c=>({n:c.name,x:+c.x.toFixed(1),y:+c.y.toFixed(1),w:+c.w.toFixed(1),h:+c.h.toFixed(1),d:demo||inDemo(c,titles)?1:0}))}
@@ -1970,6 +2032,12 @@ async function autoTakeoff0(force){
    for(const k of Object.keys(unl)){if(!/~r$/.test(k))continue;const keep=[];for(const u of unl[k]){if(u.ft&&good.includes(u.ft)){const kk='ft:'+u.ft;(unl[kk]=unl[kk]||[]).push({...u,tx:u.ft,inside:0,k:'circle'})}else keep.push(u)}if(keep.length)unl[k]=keep;else delete unl[k]}
    for(const t of good)if(!codes.includes(t))codes.push(t)}
   const unlisted=[];{let i=0;for(const [k,l0] of Object.entries(unl).sort((a,b)=>b[1].length-a[1].length)){const l=l0.filter(u=>!u.d);if(!l.length)continue;if(/~r$/.test(k)&&(l.length<3||l.length>400))continue;const lc=l[0].tx?legend.filter(e=>!/^Fixture type /.test(e.name)&&(e.Et||[]).length&&e.Et.every(t=>t.s.trim()===l[0].tx)):[],le=lc.length===1?lc[0]:(l[0].tx&&codes.includes(l[0].tx)&&!l[0].inside?{name:'Fixture type '+l[0].tx}:null);const sm=l[0].tx?stdMeaning(l[0].k,l[0].tx):'';const shp=/^circle/.test(l[0].k||'')?'circle':/^box/.test(l[0].k||'')?'square':'shape';const nm=le?le.name:'Not in legend'+(/~r$/.test(k)?' (shape search)':'')+': symbol '+String.fromCharCode(65+i++)+', '+shp+(l[0].tx?' marked '+l[0].tx:'')+(sm?' – standard chart: '+sm:'');if(!le)unlisted.push({name:nm,count:l.length,pages:[...new Set(l.map(u=>u.n))],w:Math.round(l[0].w),h:Math.round(l[0].h),ex:{n:l[0].n,x:l[0].x,y:l[0].y,w:l[0].w,h:l[0].h}});for(const u of l)(pages[u.n]=pages[u.n]||[]).push({n:nm,x:+u.x.toFixed(1),y:+u.y.toFixed(1),w:+u.w.toFixed(1),h:+u.h.toFixed(1),d:u.d});if(i>=12)break}}
+  // a round legend symbol is drawn round every time: drop odd-shaped or oversized look-alikes (toilet bowls, sinks)
+  {const by={};for(const l of Object.values(pages))for(const c of l||[]){if(/^(Not in legend|From notes)/.test(c.n)||/^Fixture type [^–]*$/.test(c.n))continue;const bn=c.n.replace(/^Fixture type \S+ – /,'');(by[bn]=by[bn]||[]).push(c)}
+   const med=a=>{const b=[...a].sort((x,y)=>x-y);return b[b.length>>1]};
+   for(const [nm,l] of Object.entries(by)){if(l.length<4)continue;const mw=med(l.map(c=>c.w)),mh=med(l.map(c=>c.h));if(Math.abs(mw/mh-1)>.05)continue;
+    const bad=new Set(l.filter(c=>Math.abs(c.w/c.h-1)>.1||c.w>mw*1.18||c.h>mh*1.18));if(!bad.size||bad.size>l.length*.3)continue;
+    for(const k of Object.keys(pages))pages[k]=pages[k].filter(c=>!bad.has(c))}}
   let sched=[];try{sched=await readAllSchedules(codes)}catch(e){console.warn(e)}
   let notes=[],wire=null;try{const np=[...new Set([...pp.map(q=>q.n),...legend.map(e=>e.page)])].sort((a,b)=>a-b);notes=await readNotes(np);const Ts=[];for(const n of [...new Set(legend.map(e=>e.page))].concat(np))Ts.push(await textOf(await pdf.getPage(n),key+':'+n));wire=wireSpec(Ts)}catch(e){console.warn(e)}
   const labels={};for(const e of legend)if(e.legend&&!labels[e.name])labels[e.name]=tidyLabel(e.legend);for(const c of codes)labels['Fixture type '+c]=c==='EM'?'EM – emergency battery version of the fixture tagged beside it (not a separate fixture)':c+(SCHED_DESC[c]?' – '+tidyLabel(SCHED_DESC[c]):' (fixture type)');
