@@ -1202,6 +1202,9 @@ function toGather(){
    if(it.t==='run'){if(!sc||!sc.u){if(!noScale.includes(n))noScale.push(n);continue}const k=it.tag||'Untyped run',sp=scaleAt(n,it.pts[0][0],it.pts[0][1])||sc;runs[k]=(runs[k]||0)+runLenU(it.pts)/sp.u}}
   for(const it of pageItems(n,'pm:')){const d=devName(it);if(d)add(d,'a',1)}
   if(ATD&&ATD.runs&&ATD.runs[n]){if(!sc||!sc.u){if(!noScale.includes(n))noScale.push(n)}else for(const [k,v] of Object.entries(ATD.runs[n])){const kk='Auto: '+k;runs[kk]=(runs[kk]||0)+v/sc.u;autoR.add(kk)}}}
+ // every legend symbol gets a line, even when none were found, so nothing in the legend is silently left out
+ if(ATD&&Array.isArray(ATD.legend)){const nz=x=>String(x).toLowerCase().replace(/[^a-z0-9]/g,'');const have=Object.keys(dev).map(k=>nz(k)+'|'+nz(lbl(k)));
+  for(const ln of ATD.legend){const b=nz(String(ln).replace(/\s+lighting(\s+fixture)?$/i,'').replace(/\s+fixture$/i,''));if(!b||b.length<4)continue;if(have.some(h=>h.includes(b))||(nz(lbl(ln))&&have.some(h=>h.includes(nz(lbl(ln))))))continue;dev[ln]={p:0,a:0,z:1};have.push(nz(ln))}}
  const waste=Math.max(0,+$('toWaste').value||0);store.set('pm:towaste',waste);
  const bc=Object.entries(runs).filter(([k])=>/^Auto: Branch circuit/.test(k)).reduce((a,[,v])=>a+v,0);if(bc&&ATD){const w=ATD.wire||{n:3,txt:'2#12 + 1#12 ground (assumed, not found in notes)',size:'#12'};const ph=w.ph||{n:2,size:w.size||'#12'},gr=w.gr||{n:1,size:w.size||'#12'},note=ATD.wire?'':' (assumed 2#12 + 1#12 ground, not found in notes)';
   // named like the supplier's pipe and wire sheet: THHN copper building wire by size, and the raceway the circuits run in
@@ -1212,7 +1215,7 @@ function toGather(){
 }
 const CATL={equip:'Equipment, feeders and boxes (read from the callouts)',lighting:'Lighting fixtures',controls:'Switches and lighting controls',power:'Receptacles and power',fire:'Fire alarm',security:'Security and access',unlisted:'Not in legend (review)'};
 function devGroups(dev){const G={};for(const d of dev){const c=/^Fixture type/.test(d[0])?'lighting':/^Not in legend/.test(d[0])?'unlisted':catOf(d[0]);(G[c]=G[c]||[]).push(d)}
- return Object.keys(CATL).filter(c=>G[c]).map(c=>{const l=G[c],t=l.reduce((a,[n,x])=>a+x.p+x.a,0);return `<tr class="tgrp"><td><b>${CATL[c]}</b></td><td></td><td></td><td class="r"><b>${t}</b></td></tr>`+l.map(([n,c])=>`<tr class="hlrow${n===hlName?' on':''}" data-n="${esc(n)}"><td>${esc(lbl(n))}</td><td class="r">${c.p}</td><td class="r">${c.a?'+'+c.a:''}</td><td class="r"><b>${c.p+c.a}</b></td></tr>`).join('')}).join('')}
+ return Object.keys(CATL).filter(c=>G[c]).map(c=>{const l=G[c],t=l.reduce((a,[n,x])=>a+x.p+x.a,0);return `<tr class="tgrp"><td><b>${CATL[c]}</b></td><td></td><td></td><td class="r"><b>${t}</b></td></tr>`+l.map(([n,c])=>c.z?`<tr class="hlrow" data-n="${esc(n)}" style="color:var(--mute)"><td>${esc(lbl(n))} <i>(in the legend, none found on the plans)</i></td><td class="r">0</td><td class="r"></td><td class="r"><b>0</b></td></tr>`:`<tr class="hlrow${n===hlName?' on':''}" data-n="${esc(n)}"><td>${esc(lbl(n))}</td><td class="r">${c.p}</td><td class="r">${c.a?'+'+c.a:''}</td><td class="r"><b>${c.p+c.a}</b></td></tr>`).join('')}).join('')}
 function unlHtml(){const u=ATD&&ATD.unlisted||[];if(!u.length)return'';return u.map(x=>`<div style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${esc(x.name)}</b> <span style="color:var(--mute)">p.${x.pages.join(', p.')}</span> · <b>${x.count}×</b><div>This symbol is drawn on the plans but the legend doesn't define it. It's counted under "Not in legend" and outlined on the plan. Check what it is before pricing.</div></div>`).join('')}
 function notesHtml(){if((!ATD||!ATD.notes||!ATD.notes.length)&&!unlHtml())return'<div style="color:var(--mute)">No notes found on the electrical sheets.</div>';if(!ATD.notes||!ATD.notes.length)return unlHtml();
  const f=ATD.notes.filter(x=>x.flag),rest=ATD.notes.length-f.length;const sheet=n=>{const r=store.get('pm:esheet:'+src.key);return 'p.'+n};
@@ -1602,7 +1605,7 @@ $('autoAdd').onclick=()=>{
 Object.defineProperty(window.__pm,"page",{get:()=>pageObj});Object.assign(window.__pm,{scanTakeoff,scanLegend,scanRaster,rasterFind,isScanPage,ocrScan,pageImgScale,unlistedCircles,unlistedSyms,fClassify,legTags,plainS,dedupeM,gfciFix,runsOf,ocrRect,pagePaths,pathsOf,matchExample,txtIndex,textOf,autoTakeoff,learnLegend,vecMatches,autoFrom,shapeMatches,pageRaster,autoList:()=>autoList(),pageText,get autoP(){return autoP}});
 $('autoNames').innerHTML=[...new Set(SYMS.map(s=>s.n).concat(Object.values(TAGN)))].map(n=>`<option value="${esc(n)}">`).join('');
 // ---------- automatic takeoff: learn symbols from the legend, count every electrical plan sheet ----------
-const AUTO_V=90;let ATD=null,atRun=null,atMsg='';
+const AUTO_V=93;let ATD=null,atRun=null,atMsg='';
 const atKey=()=>'pmauto:'+src.key,atxKey=n=>'pmax:'+src.key+':'+n;
 const STOPW=new Set('general purpose wall mounted ceiling device unit or with on off the and for type of a new field configurable sliding'.split(' '));
 function nameToks(n,base){let t=String(n).toLowerCase();if(base)t=t.replace(/\(.*?\)/g,' ');t=t.replace(/[()\/,.]/g,' ').replace(/\b([34])\s*-\s*way\b/g,'$1way').replace(/quadr[au]plex/g,'quad').replace(/audio\s+visual/g,'horn strobe').replace(/notification\s+(device\s+)?visual/g,'strobe').replace(/\bdetection\b/g,'smoke detector');
@@ -1865,6 +1868,68 @@ function legTags(T,legend,kind){
  return out;
 }
 // light fixtures on sheets whose text is drawn as strokes (no tags to read): find them by shape
+// drawings with no text layer often draw their lettering as strokes: read those letters (one OCR per distinct glyph shape) and join them into words
+const gwCache=new Map(),glyphCache=new Map();
+async function glyphWords(pg,P,key){
+ if(gwCache.has(key))return gwCache.get(key);
+ const sm=P.paths.filter(q=>q.pts&&Math.max(q.w,q.h)<=8.5&&Math.max(q.w,q.h)>=.8);const C=10,G=new Map(),chs=[];
+ const cellsOf=b=>{const l=[];for(let i=Math.floor(b.x0/C);i<=Math.floor(b.x1/C);i++)for(let j=Math.floor(b.y0/C);j<=Math.floor(b.y1/C);j++)l.push(i+':'+j);return l};
+ for(const q of sm.sort((a,b)=>a.x0-b.x0)){let ch=null;for(const c of cellsOf(q)){for(const h of G.get(c)||[]){if(q.x0<=h.x1+.5&&q.x1>=h.x0-.5&&q.y0<=h.y1+.6&&q.y1>=h.y0-.6&&Math.max(h.x1,q.x1)-Math.min(h.x0,q.x0)<=7.5&&Math.max(h.y1,q.y1)-Math.min(h.y0,q.y0)<=8.6){ch=h;break}}if(ch)break}
+  if(ch){ch.l.push(q);ch.x0=Math.min(ch.x0,q.x0);ch.x1=Math.max(ch.x1,q.x1);ch.y0=Math.min(ch.y0,q.y0);ch.y1=Math.max(ch.y1,q.y1)}else{ch={l:[q],x0:q.x0,y0:q.y0,x1:q.x1,y1:q.y1};chs.push(ch)}
+  for(const c of cellsOf(ch))(G.get(c)||G.set(c,[]).get(c)).push(ch)}
+ const ok=chs.filter(h=>h.y1-h.y0>=3.2&&h.y1-h.y0<=8.6&&h.l.length<=6);
+ for(const h of ok)h.k=h.l.map(q=>q.cls+':'+Math.round(q.w*2)+'x'+Math.round(q.h*2)+'@'+Math.round((q.x0-h.x0)*2)+','+Math.round((q.y0-h.y0)*2)).sort().join(';');
+ const todo=[...new Set(ok.map(h=>h.k))].filter(k=>!glyphCache.has(k));
+ if(todo.length>400){gwCache.set(key,[]);return []}
+ if(todo.length){const ex=new Map();for(const h of ok)if(!ex.has(h.k))ex.set(h.k,h);
+  await ocrRun(async()=>{const w=await ocrWorker();await w.setParameters({tessedit_pageseg_mode:'10',tessedit_char_whitelist:'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'});
+   try{for(const k of todo){const h=ex.get(k),S=12,pad=1.6,rect={x:h.x0-pad,y:h.y0-pad,w:h.x1-h.x0+pad*2,h:h.y1-h.y0+pad*2};const cv=document.createElement('canvas');cv.width=Math.ceil(rect.w*S)+60;cv.height=Math.ceil(rect.h*S)+40;const ctx=cv.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,cv.width,cv.height);
+     ctx.strokeStyle='#000';ctx.lineWidth=Math.max(2,.55*S);ctx.lineCap='round';ctx.lineJoin='round';for(const q of h.l)for(const sp of q.pts){if(!sp||!sp.length)continue;ctx.beginPath();sp.forEach((t,i)=>{const X=(t[0]-rect.x)*S+30,Y=(t[1]-rect.y)*S+20;i?ctx.lineTo(X,Y):ctx.moveTo(X,Y)});ctx.stroke()}
+     const {data}=await w.recognize(cv);const r=(data.text||'').replace(/\s+/g,'');glyphCache.set(k,r.length===1&&(data.confidence||0)>=50?r:'?')}}
+   finally{await w.setParameters({tessedit_pageseg_mode:'11',tessedit_char_whitelist:''})}})}
+ for(const h of ok){h.c=glyphCache.get(h.k)||'?';h.h=h.y1-h.y0;h.cy=(h.y0+h.y1)/2}
+ // words: same height, same line, small gaps; a smaller character just right of and below a word is its subscript
+ const cs=ok.filter(h=>h.c!=='?').sort((a,b)=>a.x0-b.x0),used=new Set(),words=[];
+ for(const h of cs){if(used.has(h))continue;used.add(h);const wd={s:h.c,x0:h.x0,y0:h.y0,x1:h.x1,y1:h.y1,h:h.h,cy:h.cy,sub:'',l:[h]};
+  for(const o of cs){if(used.has(o)||o.x0<wd.x1-.5)continue;if(o.x0>wd.x1+wd.h*.7)break;if(Math.abs(o.h-wd.h)<=wd.h*.15&&Math.abs(o.cy-wd.cy)<wd.h*.25&&!wd.sub){wd.s+=o.c;used.add(o);wd.l.push(o);wd.x1=o.x1;wd.y0=Math.min(wd.y0,o.y0);wd.y1=Math.max(wd.y1,o.y1)}}
+  words.push(wd)}
+ for(const wd of words){if(wd.s.length>2)continue;let end=wd.x1;
+  for(const o of cs){if(used.has(o)||o.x0<end-.6||o.x0>end+wd.h*.7)continue;if(o.h<wd.h*.9&&o.h>wd.h*.4&&o.cy>wd.cy&&o.y0<wd.y1+wd.h*.1&&o.y1<=wd.y1+wd.h*.7){wd.sub+=o.c;used.add(o);end=o.x1;wd.x1=o.x1;wd.y1=Math.max(wd.y1,o.y1)}}}
+ gwCache.set(key,words);return words}
+async function legendGlyphTags(legend){const map={};
+ const byName=n=>/three-?way/i.test(n)?'S3':/four-?way/i.test(n)?'S4':/integral occupancy|w\/\s*occ/i.test(n)?'SOS':/dimm/i.test(n)&&/switch/i.test(n)?'SD':null;
+ for(const e of legend){if(!e.E||!e.E.length||e.E.length>6||e.page==null||e.E.some(q=>Math.max(q.w,q.h)>9.5))continue;
+  const pg=await pdf.getPage(e.page),P=await pathsOf(pg,src.key+':'+e.page),W=await glyphWords(pg,P,src.key+':'+e.page);
+  const b={x0:Math.min(...e.E.map(q=>q.x0))-1.5,y0:Math.min(...e.E.map(q=>q.y0))-1.5,x1:Math.max(...e.E.map(q=>q.x1))+1.5,y1:Math.max(...e.E.map(q=>q.y1))+1.5};
+  const wd=W.find(w=>w.x0>=b.x0&&w.x1<=b.x1&&w.y0>=b.y0&&w.y1<=b.y1);let t=wd?wd.s+wd.sub:'';
+  // the read must cover the whole drawn tag, or fall back to what the legend wording implies
+  if(wd&&(wd.x1-wd.x0)<(b.x1-b.x0-3)*.8)t='';const bn=byName(e.name);if(bn&&t!==bn)t=bn;if(t&&!(t in map))map[t]=e.name}
+ const sf=Object.keys(map).filter(t=>/^S./.test(t));if(sf.length&&!('S' in map)){const ref=map[sf[0]];let n=(/^low voltage/i.test(ref)?'Low voltage ':'')+'single pole lighting switch';map.S=n[0].toUpperCase()+n.slice(1)}
+ return map}
+// legend symbols that are a circle or box with letters inside (J, KPD, OS, PS…): read the letters and the frame size
+async function legendInnerTags(legend){const out=[];
+ for(const e of legend){if(!e.E||e.E.length<2||e.E.length>7||e.page==null)continue;const D=[...e.E].sort((a,b)=>b.w*b.h-a.w*a.h)[0],S=Math.max(D.w,D.h);if(S<9||S>32)continue;
+  const ins=e.E.filter(q=>q!==D);if(!ins.every(q=>Math.max(q.w,q.h)<=9&&q.cx>D.x0&&q.cx<D.x1&&q.cy>D.y0&&q.cy<D.y1))continue;
+  const pg=await pdf.getPage(e.page),P=await pathsOf(pg,src.key+':'+e.page),W=await glyphWords(pg,P,src.key+':'+e.page);
+  const wd=W.filter(w=>w.x0>=D.x0-.5&&w.x1<=D.x1+.5&&w.y0>=D.y0-.5&&w.y1<=D.y1+.5).sort((a,b)=>(b.x1-b.x0)-(a.x1-a.x0))[0];if(!wd)continue;const t=wd.s+wd.sub;if(!/^[A-Z]{1,4}\d?$/.test(t))continue;
+  out.push({t,name:e.name,w:D.w,h:D.h,round:D.cls&&(D.cls[0]==='C'||D.cls==='LP')})}
+ return out}
+function innerTagHits(W,P,all,tags){const out=[];if(!tags.length)return out;
+ const near=(x0,y0,x1,y1)=>{const l=new Set();for(let i=Math.floor(x0/P.CELL);i<=Math.floor(x1/P.CELL);i++)for(let j=Math.floor(y0/P.CELL);j<=Math.floor(y1/P.CELL);j++){const q=P.grid.get(i+':'+j);if(q)for(const x of q)l.add(x)}return[...l]};
+ for(const wd of W){const t=wd.s+wd.sub;const cand=tags.filter(g=>g.t===t);if(!cand.length)continue;
+  for(const g of cand){const fr=near(wd.x0-g.w,wd.y0-g.h,wd.x1+g.w,wd.y1+g.h).find(q=>q.x0<=wd.x0-.2&&q.x1>=wd.x1+.2&&q.y0<=wd.y0-.2&&q.y1>=wd.y1+.2&&q.w>=g.w*.78&&q.w<=g.w*1.28&&q.h>=g.h*.78&&q.h<=g.h*1.28&&(g.round?(q.cls&&(q.cls[0]==='C'||q.cls==='LP')):!(q.cls&&q.cls[0]==='C')));
+   if(!fr)continue;const b={x:fr.x0-1,y:fr.y0-1,w:fr.w+2,h:fr.h+2};if(all.concat(out).some(c=>c.x<b.x+b.w*.8&&c.x+c.w>b.x+b.w*.2&&c.y<b.y+b.h*.8&&c.y+c.h>b.y+b.h*.2))break;out.push({name:g.name,...b,sc:1,np:3,tag:1});break}}
+ return out}
+function glyphTagHits(W,P,all,map){const out=[];if(!Object.keys(map).length)return out;
+ const near=(x0,y0,x1,y1)=>{const l=new Set();for(let i=Math.floor(x0/P.CELL);i<=Math.floor(x1/P.CELL);i++)for(let j=Math.floor(y0/P.CELL);j<=Math.floor(y1/P.CELL);j++){const q=P.grid.get(i+':'+j);if(q)for(const x of q)l.add(x)}return[...l]};
+ for(const wd of W){const sub=wd.sub,cand=[wd.s+sub,wd.s+sub.slice(0,2),wd.s+sub.slice(0,1),wd.s];const t=cand.find(c=>c in map);if(!t)continue;
+  if(t===wd.s&&wd.s!=='S'&&sub)continue;
+  // a tag stands alone: no full-size lettering right beside it (that would be a word in a note)
+  if(near(wd.x0-wd.h*1.3,wd.y0-2,wd.x1+wd.h*1.3,wd.y1+2).some(q=>Math.max(q.w,q.h)<=8.5&&q.h>=wd.h*.6&&Math.abs(q.cy-wd.cy)<wd.h*.35&&((q.x1<=wd.x0-.2&&q.x1>wd.x0-wd.h*1.1)||(q.x0>=wd.x1+.2&&q.x0<wd.x1+wd.h*1.1&&q.h>=wd.h*.9))))continue;
+  if(near(wd.x0-20,wd.y0-20,wd.x1+20,wd.y1+20).some(q=>(q.cls==='C'||q.cls==='LP'||q.cls==='R'||q.cls==='L3'||q.cls==='L4')&&q.w>wd.x1-wd.x0+1&&q.h>wd.y1-wd.y0+1&&q.w<40&&q.h<40&&q.x0<=wd.x0-.3&&q.x1>=wd.x1+.3&&q.y0<=wd.y0-.3&&q.y1>=wd.y1+.3))continue;
+  if(all.concat(out).some(c=>c.x<wd.x1&&c.x+c.w>wd.x0&&c.y<wd.y1&&c.y+c.h>wd.y0))continue;
+  out.push({name:map[t],x:wd.x0-1,y:wd.y0-1,w:wd.x1-wd.x0+2,h:wd.y1-wd.y0+2,sc:1,np:3,tag:1})}
+ return out}
 // lights whose legend says "letter subscript indicates fixture type": read the small drawn letter beside each one
 const subCache=new Map();
 async function subLetters(pg,P,all,dockey){
@@ -2010,6 +2075,8 @@ async function autoTakeoff0(force){
    const m=[...e.E].sort((x,y)=>y.w*y.h-x.w*x.h)[0],S=Math.max(m.w,m.h);if(S<6)continue;
    const sub=e.E.filter(q=>q!==m&&Math.max(q.w,q.h)<=Math.min(8,S*.75)&&q.x0>=m.x1-S*.25&&q.cy<m.cy+S*.1&&q.y0<m.y0+S*.5);
    if(sub.length&&sub.length<=4&&e.E.length-sub.length>=1){const keep=e.E.filter(q=>!sub.includes(q));e.E=keep;e.sub=1}}
+  let iTags=[];if(ocrOK){try{iTags=await legendInnerTags(legend);if(iTags.length)console.log('AT inner tags',JSON.stringify(iTags.map(x=>x.t+'='+x.name)))}catch(e){console.warn(e)}}
+  let gTags={};if(ocrOK){try{gTags=await legendGlyphTags(legend);if(Object.keys(gTags).length)console.log('AT glyph tags',JSON.stringify(gTags))}catch(e){console.warn(e)}}
   const codes=await readSchedule();if(codes.length)console.log('AT sched',codes.join(','));const pp=await planPages([...new Set(legend.map(e=>e.page))]),pages={},runs={},unl={};let swH=0;{const hs=[];for(const q of pp){if(!(q.titles||[]).some(t=>/LIGHTING/i.test(t.s)&&/PLAN/i.test(t.s)))continue;const T=await textOf(await pdf.getPage(q.n),key+':'+q.n);for(const t of T){if(t.ocr||t.s.trim()!=='S')continue;const u=T.find(u=>u!==t&&/^[A-Z0-9]{1,2}$/.test(u.s.trim())&&u.h<t.h*.95&&u.x>=t.x+t.w-1.5&&u.x<=t.x+t.w+t.h*.6&&u.y+u.h/2>t.y+t.h*.35&&u.y<t.y+t.h*1.2);if(u)hs.push(t.h)}}if(hs.length>=3){hs.sort((a,b)=>a-b);swH=hs[hs.length>>1]}}const sepKinds=(()=>{const ks=pp.map(q=>sheetKind(q.titles)).filter(Boolean);return ks.some(k=>k.has('lighting')&&!k.has('power'))&&ks.some(k=>!k.has('lighting'))})();const isLt0=ts=>ts&&ts.some(t=>/LIGHTING/i.test(t.s)&&/PLAN/i.test(t.s)),anyLt=pp.some(q=>isLt0(q.titles)),isLt=ts=>anyLt?isLt0(ts):true;let hm=0;
   if(codes.length){const cs=new Set(codes),hc={};for(const q of pp){if(!isLt(q.titles))continue;const T=await textOf(await pdf.getPage(q.n),key+':'+q.n);for(const t of T)if(!t.ocr&&cs.has(t.s.trim())){const k=Math.round(t.h*2)/2;hc[k]=(hc[k]||0)+1}}const e=Object.entries(hc).sort((a,b)=>b[1]-a[1])[0];if(e)hm=+e[0]}
   for(const {n,titles,demo} of pp){if(await sheetInfo(n).then(i=>i.oneLine))continue;atStatus('Counting page '+n+'…');const pg=await pdf.getPage(n),P=await pathsOf(pg,key+':'+n),T=await textOf(pg,key+':'+n),tgt={...P,tg:txtIndex(T,P.CELL)};
@@ -2018,7 +2085,7 @@ async function autoTakeoff0(force){
    ks.sort((a,b)=>a-b);const km=ks.length>=5?ks[ks.length>>1]:1,kr=ocrDoc?[Math.min(.6,km*.75),Math.max(2.4,km*1.35)]:[.7,1.45];
    let all=[];const FX=/FIXTURE|LIGHT\b|LIGHTS\b|LUMINAIRE|DOWNLIGHT|TROFFER|PENDAN?T|SCONCE|STRIPLIGHT|SKYLIGHT|CANOPY|WALL ?WASH|LIGHT PACK|MONOPOINT|FLAT PANEL/i;for(const e of legend){await tick();if(key!==src.key)return;if(!e.E.length||(ocrDoc&&e.E.length>24)||(codes.length&&FX.test(e.name)&&!/EXIT|EMERGENCY/i.test(e.name)))continue;const m=matchExample(e.E,e.Et,tgt,{...o0,kr});if(!m||(ocrDoc&&(m.asz<(e.E.length>=3?4.5:7)||e.E.length>24)))continue;for(const c of m.cand)all.push({...c,name:e.name})}
    const st=isLt(titles)?schedTags(T,codes,hm):[];const kind=sepKinds?(sheetKind(titles)||new Set(['power'])):null;const lt=T.ocr?[]:legTags(T,legend,kind);const ps=kind&&kind.has('lighting')?plainS(T,swH):[];const fc=!T.ocr&&(!kind||kind.has('special'))?fClassify(P,T,legend):null;if(fc&&fc.out.length)all=all.filter(c=>!fc.names.has(c.name));
-   if(ocrDoc)all=all.concat(ocrLights(P,legend,all,km));if(ocrDoc){try{await subLetters(pg,P,all,key)}catch(e){console.warn(e)}}all.forEach(c=>c.src='vec');const S_=(a,n)=>a.map(c=>(c.src=n,c));all=gfciFix(dedupeM(all.concat(S_(fc&&fc.out.length?fc.out:[],'fc'),S_(st.length?st:boxedTags(P,T).filter(c=>!codes.length||!/^Fixture type /.test(c.name)||codes.includes(c.name.slice(13))),'st'),S_(switchTags(P,T),'sw'),S_(lt,'lt'),S_(ps,'ps'))),T);if(kind)all=all.filter(c=>/^Fixture type/.test(c.name)?kind.has('lighting'):allowed(kind,catOf(c.name)));
+   if(ocrDoc)all=all.concat(ocrLights(P,legend,all,km));if(ocrDoc){try{await subLetters(pg,P,all,key)}catch(e){console.warn(e)}}if(ocrDoc&&iTags.length){try{all=all.concat(innerTagHits(await glyphWords(pg,P,key+':'+n),P,all,iTags))}catch(e){console.warn(e)}}if(ocrDoc&&Object.keys(gTags).length){try{all=all.concat(glyphTagHits(await glyphWords(pg,P,key+':'+n),P,all,gTags))}catch(e){console.warn(e)}}all.forEach(c=>c.src='vec');const S_=(a,n)=>a.map(c=>(c.src=n,c));all=gfciFix(dedupeM(all.concat(S_(fc&&fc.out.length?fc.out:[],'fc'),S_(st.length?st:boxedTags(P,T).filter(c=>!codes.length||!/^Fixture type /.test(c.name)||codes.includes(c.name.slice(13))),'st'),S_(switchTags(P,T),'sw'),S_(lt,'lt'),S_(ps,'ps'))),T);if(kind)all=all.filter(c=>/^Fixture type/.test(c.name)?kind.has('lighting'):allowed(kind,catOf(c.name)));
    if(!T.ocr&&!demo){try{const r=await runsOf(pg,T);try{{const u1=unlistedCircles(P,all,T).concat(unlistedSyms(P,runsOf.kept,all,T));var uAll=u1.concat(unlistedRepeats(P,all,T,u1))}for(const u0 of uAll){const u=u0.tx!=null?u0:{...u0,tx:txNear(T,u0)};if(u.tx&&T.some(t=>u.tx.includes(t.s.trim())&&t.x+t.w/2>u.x-4&&t.x+t.w/2<u.x+u.w+12&&t.y+t.h/2>u.y-14&&t.y+t.h/2<u.y+u.h+14&&all.some(c=>c.x<t.x+t.w&&c.x+c.w>t.x&&c.y<t.y+t.h&&c.y+c.h>t.y)))continue;{const tg=u.tx&&T.find(t=>t.s.trim()===u.tx&&t.x+t.w/2>u.x-4&&t.x+t.w/2<u.x+u.w+12&&t.y+t.h/2>u.y-14&&t.y+t.h/2<u.y+u.h+14);u.tagH=tg?tg.h:0}u.inside=!!u.tx&&T.some(t=>t.x+t.w/2>u.x&&t.x+t.w/2<u.x+u.w&&t.y+t.h/2>u.y&&t.y+t.h/2<u.y+u.h&&u.tx.includes(t.s.trim()));if(u0.tx==null&&u.tx)u.k+='-'+u.tx;(unl[u.k]=unl[u.k]||[]).push({...u,n,d:demo||inDemo(u,titles)?1:0})}}catch(e){console.warn(e)}if(Object.keys(r).length)runs[n]=Object.fromEntries(Object.entries(r).map(([k,v])=>[k==='Branch circuit'&&kind?'Branch circuit ('+[...kind].join(' / ')+' sheets)':k,Math.round(v)]));await detectScale(n)}catch(e){console.warn(e)}}
    if(!codes.filter(c=>c!=='EM').length&&all.some(c=>/^Fixture type /.test(c.name)))for(const c of all){const m=c.name.match(/^Fixture type ([A-Z]{1,3}\d?)$/);if(!m)continue;if(!(m[1] in legWord))legWord[m[1]]=await legendWordFor(m[1],legend);if(legWord[m[1]])c.name=legWord[m[1]]}
    pages[n]=all.map(c=>({n:c.name,x:+c.x.toFixed(1),y:+c.y.toFixed(1),w:+c.w.toFixed(1),h:+c.h.toFixed(1),d:demo||inDemo(c,titles)?1:0}))}
