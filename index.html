@@ -1605,7 +1605,7 @@ $('autoAdd').onclick=()=>{
 Object.defineProperty(window.__pm,"page",{get:()=>pageObj});Object.assign(window.__pm,{scanTakeoff,scanLegend,scanRaster,rasterFind,isScanPage,ocrScan,pageImgScale,unlistedCircles,unlistedSyms,fClassify,legTags,plainS,dedupeM,gfciFix,runsOf,ocrRect,pagePaths,pathsOf,matchExample,txtIndex,textOf,autoTakeoff,learnLegend,vecMatches,autoFrom,shapeMatches,pageRaster,autoList:()=>autoList(),pageText,get autoP(){return autoP}});
 $('autoNames').innerHTML=[...new Set(SYMS.map(s=>s.n).concat(Object.values(TAGN)))].map(n=>`<option value="${esc(n)}">`).join('');
 // ---------- automatic takeoff: learn symbols from the legend, count every electrical plan sheet ----------
-const AUTO_V=108;let ATD=null,atRun=null,atMsg='';
+const AUTO_V=109;let ATD=null,atRun=null,atMsg='';
 const atKey=()=>'pmauto:'+src.key,atxKey=n=>'pmax:'+src.key+':'+n;
 const STOPW=new Set('general purpose wall mounted ceiling device unit or with on off the and for type of a new field configurable sliding'.split(' '));
 function nameToks(n,base){let t=String(n).toLowerCase();if(base)t=t.replace(/\(.*?\)/g,' ');t=t.replace(/[()\/,.]/g,' ').replace(/\b([34])\s*-\s*way\b/g,'$1way').replace(/quadr[au]plex/g,'quad').replace(/audio\s+visual/g,'horn strobe').replace(/notification\s+(device\s+)?visual/g,'strobe').replace(/\bdetection\b/g,'smoke detector');
@@ -2198,7 +2198,7 @@ async function autoTakeoff0(force){
   let sched=[];try{sched=await readAllSchedules(codes)}catch(e){console.warn(e)}
   let notes=[],wire=null;try{const np=[...new Set([...pp.map(q=>q.n),...legend.map(e=>e.page)])].sort((a,b)=>a-b);notes=await readNotes(np);const Ts=[];for(const n of [...new Set(legend.map(e=>e.page))].concat(np))Ts.push(await textOf(await pdf.getPage(n),key+':'+n));wire=wireSpec(Ts)}catch(e){console.warn(e)}
   const labels={};for(const e of legend)if(e.legend&&!labels[e.name])labels[e.name]=tidyLabel(e.legend);for(const c of codes)labels['Fixture type '+c]=c==='EM'?'EM – emergency battery version of the fixture tagged beside it (not a separate fixture)':c+(SCHED_DESC[c]?' – '+tidyLabel(SCHED_DESC[c]):' (fixture type)');
-  try{const co=await readCallouts(key);for(const c of co)(pages[c.n]=pages[c.n]||[]).push(c.it)}catch(e){console.warn(e)}
+  try{const co=await readCallouts(key);for(const c of co){(pages[c.n]=pages[c.n]||[]).push(c.it);if(c.len){runs[c.n]=runs[c.n]||{};runs[c.n][c.run]=Math.round((runs[c.n][c.run]||0)+c.len)}}}catch(e){console.warn(e)}
   let home=false;if(!Object.values(pages).some(l=>l&&l.some(c=>!c.d))&&!legend.length){try{const h=await homeTakeoff(key);if(h){Object.assign(pages,h.pages);Object.assign(labels,h.labels);unlisted.push(...h.unlisted);home=true}}catch(e){console.warn(e)}}
   ATD={v:AUTO_V,at:Date.now(),legend:[...new Set(legend.map(e=>e.name))],pages,sched,runs,notes,wire,unlisted,labels,home};
   if(key===src.key){store.set(atKey(),ATD);for(const n of Object.keys(pages))store.set(atxKey(n),null)}
@@ -2215,6 +2215,30 @@ async function sheetInfo(n){const k=src.key+':'+n;if(sInfoC.has(k))return sInfoC
  const r={e:all.some(s=>/^E[-.]?\d{3}[A-Z]?$/.test(s))||low.some(s=>/^E[-.]?\d{1,3}([.-]\d{1,3})?[A-Z]?$/.test(s)),demo:low.some(s=>/DEMOLITION\s*$|DEMOLITION PLAN|-\s*DEMOLITION\b/i.test(s)),oneLine:low.some(s=>/^(ELECTRICAL )?(SINGLE|ONE)[- ]LINE\b(?!\s*\.)|RISER DIAGRAM/i.test(s)&&!/^SEE\b/i.test(s))};
  sInfoC.set(k,r);return r}
 // Callouts on power and site sheets: new equipment, feeders, boxes, generators. Read from the text, one entry per callout.
+// every stroked/filled line piece on a page, in page points (for tracing a feeder from its callout leader)
+const segCache=new Map();async function segsOf(n){const k=src.key+':'+n;if(segCache.has(k))return segCache.get(k);const pg=await pdf.getPage(n);
+ const ol=await pg.getOperatorList(),O=pdfjsLib.OPS,v=pg.getViewport({scale:1});const N={[O.moveTo]:2,[O.lineTo]:2,[O.curveTo]:6,[O.curveTo2]:4,[O.curveTo3]:4,[O.closePath]:0};
+ let ctm=[1,0,0,1,0,0],pend=null;const st=[],out=[];const PAINT=new Set([O.stroke,O.closeStroke,O.fillStroke,O.eoFillStroke,O.closeFillStroke,O.closeEOFillStroke]);
+ for(let i=0;i<ol.fnArray.length;i++){const f=ol.fnArray[i],a=ol.argsArray[i];
+  if(f===O.save)st.push(ctm);else if(f===O.restore){const r=st.pop();if(r)ctm=r}else if(f===O.transform)ctm=mulM(ctm,a);
+  else if(f===O.paintFormXObjectBegin){st.push(ctm);if(a&&a[0])ctm=mulM(ctm,a[0])}else if(f===O.paintFormXObjectEnd){const r=st.pop();if(r)ctm=r}
+  else if(f===O.constructPath)pend={ops:a[0],cs:a[1],M:mulM(v.transform,ctm)};
+  else if(PAINT.has(f)&&pend){const p=pend;pend=null;const M=p.M,T2=(x,y)=>[M[0]*x+M[2]*y+M[4],M[1]*x+M[3]*y+M[5]];let k=0,sub=null;const fl=()=>{if(sub&&sub.length>1)out.push(sub);sub=null};
+   for(const op of p.ops){if(op===O.rectangle){fl();const x=p.cs[k],y=p.cs[k+1],w=p.cs[k+2],h=p.cs[k+3];const r=[T2(x,y),T2(x+w,y),T2(x+w,y+h),T2(x,y+h),T2(x,y)];r.closed=1;out.push(r);k+=4;continue}const nn=N[op]??0;
+    if(op===O.moveTo){fl();sub=[T2(p.cs[k],p.cs[k+1])]}else if(op===O.closePath){if(sub){sub.push(sub[0]);sub.closed=1}}else if(nn&&sub)sub.push(T2(p.cs[k+nn-2],p.cs[k+nn-1]));k+=nn}fl()}
+  else if(f===O.endPath)pend=null}
+ segCache.set(k,out);return out}
+const sLen=P=>{let L=0;for(let i=1;i<P.length;i++)L+=Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]);return L};
+const sDist=(q,P)=>{let b=1e9;for(let i=1;i<P.length;i++){const a=P[i-1],c=P[i],dx=c[0]-a[0],dy=c[1]-a[1],l2=dx*dx+dy*dy||1e-9,t=Math.max(0,Math.min(1,((q[0]-a[0])*dx+(q[1]-a[1])*dy)/l2));b=Math.min(b,Math.hypot(q[0]-a[0]-t*dx,q[1]-a[1]-t*dy))}return b};
+// follow a callout's leader to its tip, then follow the line it lands on, piece by piece, until it branches or ends (length in page points)
+function traceFeeder(segs,box){const [x0,y0,x1,y1]=box,db=q=>Math.hypot(Math.max(x0-q[0],0,q[0]-x1),Math.max(y0-q[1],0,q[1]-y1)),d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
+ const open=segs.filter(P=>!P.closed);const lc=open.filter(P=>sLen(P)>15&&Math.min(db(P[0]),db(P[P.length-1]))<6&&Math.max(db(P[0]),db(P[P.length-1]))>12).sort((a,b)=>sLen(b)-sLen(a))[0];if(!lc)return 0;
+ const lead=[lc];let tip=db(lc[0])<db(lc[lc.length-1])?lc[lc.length-1]:lc[0];
+ for(let g=0;g<4;g++){const nx=open.filter(Q=>!lead.includes(Q)&&sLen(Q)>8&&(d(Q[0],tip)<1.2||d(Q[Q.length-1],tip)<1.2)).sort((a,b)=>sLen(b)-sLen(a))[0];if(!nx)break;lead.push(nx);tip=d(nx[0],tip)<1.2?nx[nx.length-1]:nx[0]}
+ const own=open.filter(P=>lead.includes(P)||Math.min(d(P[0],tip),d(P[P.length-1],tip))<1.5);
+ const st=open.filter(P=>!own.includes(P)&&sLen(P)>12&&sDist(tip,P)<9).sort((a,b)=>sDist(tip,a)-sDist(tip,b))[0];if(!st)return 0;
+ const ch=[st];let L=sLen(st);for(const e0 of [st[0],st[st.length-1]]){let e=e0;for(let g=0;g<60;g++){const nx=open.filter(P=>!ch.includes(P)&&!own.includes(P)&&sLen(P)>2&&(d(P[0],e)<1.5||d(P[P.length-1],e)<1.5));if(nx.length!==1)break;const P=nx[0];ch.push(P);L+=sLen(P);e=d(P[0],e)<1.5?P[P.length-1]:P[0]}}
+ return L>=30?L:0}
 async function readCallouts(key){const out=[];
  for(let n=1;n<=pdf.numPages;n++){const inf=await sheetInfo(n);if(!inf.e||inf.demo||inf.oneLine)continue;
   const T0=await textOf(await pdf.getPage(n),key+':'+n),real=T0.filter(t=>!t.ocr);const T=(real.length>=25?real:T0).filter(t=>t.h<30&&t.h>4&&t.s.trim().length>1&&!/^(LLC|N|E)$/.test(t.s.trim())).sort((a,b)=>a.y-b.y||a.x-b.x);
@@ -2225,7 +2249,7 @@ async function readCallouts(key){const out=[];
    for(const sg of txt.matchAll(/\(N\)\s*(.*?)(?=\(N\)|\(E\)|\bPROVI?DE\b|\bPROVED\b|$)/g)){const body=sg[1].trim();if(!body)continue;const m=body.match(/^([A-Z][A-Z0-9 \/-]*?)\s+([\d.,]+\s*(?:A|KVA|KW|HP)\b(?:[,\s]+\d+(?:\/\d+)?\s*V\b)?(?:[,\s]+\d+\s*P\b)?(?:[,\s]+\d\s*Ø)?(?:[,\s]+\d\s*W\b)?)\s*(.*)$/);
     if(m)out.push(it(`New ${m[1].trim()} ${m[2].replace(/[,\s]+$/,'')}`+(m[3]?` (${cap(m[3]).replace(/\.$/,'')})`:'')));else out.push(it('New '+cap(body).slice(0,90)))}
    const fs=[...txt.matchAll(/PRO(?:VIDE|VED)\s*(?:NEW\s*)?(\(\d+\)\s*(?:SETS? OF\s*)?(?:\(\d+\))?\s*#\s*[\d\/]+(?:\s*(?:KCMIL|MCM|AWG))?(?:\s*(?:&|AND|\+|,)\s*\(\d+\)\s*#\s*[\d\/]+(?:\s*(?:KCMIL|MCM|AWG))?\s*(?:CU\s*)?(?:GRD|GROUND|GND|G|N|NEUTRAL)?)*)\s*IN\s*(\(\d+\)\s*)?(\d+(?:[.\-\/]\d+)?\s*(?:"|IN\b|INCH))\s*((?:UNDERGROUND\s*)?(?:SCHEDULE\s*\d+\s*PVC|PVC|EMT|RGS|IMC|RMC|GRC|LFMC|FMC)?)\s*(?:CONDUIT)?/gi)];
-   if(fs.length){for(const f of fs){const w=f[1].replace(/\s+/g,'').replace(/&|AND/gi,' + ').replace(/GRD|GND/gi,' ground').replace(/\s+/g,' ').trim();const win=txt.slice(f.index+f[0].length-40,f.index+f[0].length+60).toUpperCase();const ty=(win.match(/SCHEDULE\s*\d+\s*PVC|\bEMT\b|\bRGS\b|\bIMC\b|\bRMC\b|\bGRC\b|\bPVC\b/)||[''])[0].replace(/SCHEDULE\s*(\d+)\s*PVC/,'Schedule $1 PVC');const ug=/UNDERGROUND/.test(win)?'underground ':'';out.push(it(`Feeder ${w} in ${f[2]?f[2].trim()+' ':''}${f[3].replace(/\s+/g,'')} ${ug}${ty?ty+' ':''}conduit (length: measure with the Run tool)`))}}
+   if(fs.length){for(const f of fs){const w=f[1].replace(/\s+/g,'').replace(/&|AND/gi,' + ').replace(/GRD|GND/gi,' ground').replace(/\s+/g,' ').trim();const win=txt.slice(f.index+f[0].length-40,f.index+f[0].length+60).toUpperCase();const ty=(win.match(/SCHEDULE\s*\d+\s*PVC|\bEMT\b|\bRGS\b|\bIMC\b|\bRMC\b|\bGRC\b|\bPVC\b/)||[''])[0].replace(/SCHEDULE\s*(\d+)\s*PVC/,'Schedule $1 PVC');const ug=/UNDERGROUND/.test(win)?'underground ':'';{let L=0;try{L=traceFeeder(await segsOf(n),[x0,y0,x1,y1])}catch(e){console.warn(e)}const base=`Feeder ${w} in ${f[2]?f[2].trim()+' ':''}${f[3].replace(/\s+/g,'')} ${ug}${ty?ty+' ':''}conduit`;const o=it(base+(L?'':' (length: measure with the Run tool)'));if(L){o.len=L;o.run=base}out.push(o)}}}
    for(const q of txt.matchAll(/PROVIDE\s+(?:NEW\s+)?([\d"'.]+\s*[xX×]\s*[\d"'.]+)\s*(POLYCONCRETE\s+)?(QUAZITE|PULL|JUNCTION|HANDHOLE|HAND HOLE)\s*(BOX|HOLE)?/gi))out.push(it(`${q[1].replace(/\s+/g,'')} ${q[2]?'polyconcrete ':''}${cap(q[3])} ${cap(q[4]||'box')}`.replace(/Quazite box/,'Quazite box')));
    const g=txt.match(/PROVIDE\s+(?:A\s+|NEW\s+)?(\d[\d.,]*\s*KW\b[^.]*?GENERATOR)/i);if(g)out.push(it(cap(g[1]).replace(/\s+/g,' ')));
   }}
