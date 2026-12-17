@@ -1221,7 +1221,7 @@ function toGather(){
   const wl={};wl[ph.size]=(wl[ph.size]||0)+ph.n;wl[gr.size]=(wl[gr.size]||0)+gr.n;for(const [sz,k] of Object.entries(wl)){const kk=`${sz} THHN copper building wire, stranded${note}`;runs[kk]=bc*k;autoR.add(kk)}
   const kc='Conduit or MC for branch circuits (type and size per specs)';runs[kc]=bc;autoR.add(kc)}
  const route=Math.max(1,+$('toRoute').value||1);store.set('pm:toroute',route);
- const fit=[];for(const [n,f] of Object.entries(runs)){if(!isConduit(n))continue;const src=(fitSrc[n]||[]).filter(r=>polyLen(r.P)/r.u>=1);const wft=f*(1+waste/100)*(autoR.has(n)?route:1);
+ const fit=[];for(const [n,f] of Object.entries(runs)){if(!isConduit(n)||/branch circuits/i.test(n))continue;const src=(fitSrc[n]||[]).filter(r=>polyLen(r.P)/r.u>=1);const wft=f*(1+waste/100)*(autoR.has(n)?route:1);
   const ug=/underground/i.test(n);let b90=0,cp=0;for(const r of src){const b=bendCount(r.P,r.u)+(ug?2:0);b90+=b;cp+=Math.max(0,Math.ceil(polyLen(r.P)/r.u/10)-1)+b}
   fit.push([n,Math.ceil(wft/10),b90,cp,src.length])}
  return{fit,route,autoR,dev:Object.entries(dev).sort((a,b)=>{const k=n=>/^Fixture type /.test(n)?'\u0000'+n.slice(13):n;return k(a[0]).localeCompare(k(b[0]),'en',{numeric:true,sensitivity:'base'})}),runs:Object.entries(runs).sort((a,b)=>a[0].localeCompare(b[0])),noScale,waste};
