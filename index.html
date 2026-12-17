@@ -183,7 +183,7 @@ body[data-role=crew] .main,body[data-role=office] .main{grid-template-columns:1f
 body[data-role=crew] #coBtn,body[data-role=crew] #exportBtn,body[data-role=crew] #printBtn,body[data-role=crew] #undo,body[data-role=crew] #redo,body[data-role=crew] .co,body[data-role=office] #undo,body[data-role=office] #redo{display:none}
 .rolesel{height:40px;border:1px dashed var(--mute);border-radius:8px;background:var(--panel2);padding:0 8px;font-size:14px}
 #printArea{display:none}
-#toDev tr.hlrow{cursor:pointer}#toDev tr.hlrow:hover td{background:rgba(249,115,22,.12)}#toDev tr.hlrow.on td{background:rgba(249,115,22,.28)}
+#toDev tr.hlrow{cursor:pointer}#toDev tr.hlrow:hover td{background:rgba(249,115,22,.12)}#toDev tr.hlrow.on td{background:rgba(249,115,22,.28)}#toRuns tr.hlrun{cursor:pointer}#toRuns tr.hlrun:hover td{background:rgba(249,115,22,.12)}#toRuns tr.hlrun.on td{background:rgba(249,115,22,.28)}
 .empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg,#f3f4f6);z-index:5;padding:20px}.empty>div{max-width:420px;text-align:center;background:var(--panel,#fff);border:2px dashed var(--line,#ccc);border-radius:16px;padding:32px 24px}.empty h3{margin:12px 0 6px;font-size:22px}.empty p{margin:0 0 18px;color:var(--mute);font-size:15px}.empty .btn{font-size:17px;height:52px;padding:0 26px;background:#d62828;color:#fff;border-color:#d62828}.empty svg{width:56px;height:56px;color:var(--mute)}
 @media print{@page{size:letter;margin:0}html,body{height:auto!important;overflow:visible!important;background:#fff!important}
  .app,.cosheet,.toast,.modal,.loading,.ghost{display:none!important}
@@ -700,7 +700,7 @@ function buildPalette(q=''){
 $('palette').addEventListener('click',e=>{const h=e.target.closest('.pgh');if(!h)return;const g=h.dataset.g,op=h.getAttribute('aria-expanded')!=='true';h.setAttribute('aria-expanded',op);const gr=h.nextElementSibling;if(gr)gr.hidden=!op;if($('search').value.trim())return;const set=palOpen();op?set.add(g):set.delete(g);try{localStorage.setItem(PAL_OPEN_K,JSON.stringify([...set]))}catch(e){}});
 $('search').oninput=e=>buildPalette(e.target.value);
 function setTool(t,k){
- if(tool==='run'&&t!=='run'&&typeof runD!=='undefined'&&runD)runFinish(true);if(tool==='auto'&&t!=='auto'&&typeof autoP!=='undefined'&&autoP)autoReset();if(t!=='scale'&&typeof scD!=='undefined')scD=null;
+ if(tool==='run'&&t!=='run'&&typeof runD!=='undefined'&&runD){if(runD.pts.length>1)toast('Unfinished run discarded. Press Finish run to keep a run.');runFinish(false)}if(tool==='auto'&&t!=='auto'&&typeof autoP!=='undefined'&&autoP)autoReset();if(t!=='scale'&&typeof scD!=='undefined')scD=null;
  tool=t;stamp=t==='stamp'?k:null;
  document.querySelectorAll('.tool[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
  document.querySelectorAll('.sym').forEach(b=>b.classList.toggle('on',b.dataset.k===stamp));
@@ -1020,7 +1020,7 @@ $('printBtn').onclick=printCo;$('coPrint').onclick=()=>{noteClean();coSave();pri
 // ---------- takeoff ----------
 const modeColor={mk:'#d62828',to:'#1d4ed8'};
 function setMode(m){
- if(m===mode)return;if(runD)runFinish(true);scD=null;flushSave();modeColor[mode]=color;mode=m;color=modeColor[m];paintSwatches();
+ if(m===mode)return;if(runD){if(runD.pts.length>1)toast('Unfinished run discarded. Press Finish run to keep a run.');runFinish(false)}scD=null;flushSave();modeColor[mode]=color;mode=m;color=modeColor[m];paintSwatches();
  document.body.dataset.mode=m;store.set('pm:mode',m);document.querySelectorAll('#modeSeg button').forEach(b=>b.classList.toggle('on',b.dataset.mode===m));
  $('coSheet').classList.remove('show');if(m==='mk')$('toSheet').classList.remove('show');
  loadItems();setTool('select');
@@ -1202,6 +1202,12 @@ function toGather(){
    if(it.t==='run'){if(!sc||!sc.u){if(!noScale.includes(n))noScale.push(n);continue}const k=it.tag||'Untyped run',sp=scaleAt(n,it.pts[0][0],it.pts[0][1])||sc;runs[k]=(runs[k]||0)+runLenU(it.pts)/sp.u}}
   for(const it of pageItems(n,'pm:')){const d=devName(it);if(d)add(d,'a',1)}
   if(ATD&&ATD.runs&&ATD.runs[n]){if(!sc||!sc.u){if(!noScale.includes(n))noScale.push(n)}else for(const [k,v] of Object.entries(ATD.runs[n])){const kk='Auto: '+k;runs[kk]=(runs[kk]||0)+v/sc.u;autoR.add(kk)}}}
+ // a feeder callout carries several materials: split it into each wire size (footage x conductor count) and the conduit
+ runFrom={};for(const kk of Object.keys(runs)){const m=kk.match(/^Auto: Feeder (.+?) in (.+)$/);if(!m)continue;const f=runs[kk],w=m[1],cd=m[2];const parts=[...w.matchAll(/\((\d+)\)\s*#?\s*([\d\/]+)\s*(KCMIL|MCM)?\s*(GROUND|GND|NEUTRAL|EGC)?/gi)];if(!parts.length)continue;
+  const add2=(nm,v)=>{runs[nm]=(runs[nm]||0)+v;autoR.add(nm);(runFrom[nm]=runFrom[nm]||[]).push(kk.slice(6))};
+  for(const q of parts){const n=+q[1],sz=q[2],kc=q[3]||(/^\d+$/.test(sz)&&+sz>=250),gr=q[4]?' '+q[4].toLowerCase().replace('gnd','ground'):'';add2(`Wire: ${kc?sz+' kcmil':'#'+sz}${gr}`+(n>1?` (${n} per run)`:''),f*n)}
+  add2('Conduit: '+cd.replace(/\s*conduit$/i,'').replace(/^(\S+) underground (.+)$/,'$1 $2 (underground)')+' conduit',f);
+  delete runs[kk];autoR.delete(kk)}
  // every legend symbol gets a line, even when none were found, so nothing in the legend is silently left out
  if(ATD&&Array.isArray(ATD.legend)){const nz=x=>String(x).toLowerCase().replace(/[^a-z0-9]/g,'');const have=Object.keys(dev).map(k=>nz(k)+'|'+nz(lbl(k)));
   for(const ln of ATD.legend){const b=nz(String(ln).replace(/\s+lighting(\s+fixture)?$/i,'').replace(/\s+fixture$/i,''));if(!b||b.length<4)continue;if(have.some(h=>h.includes(b))||(nz(lbl(ln))&&have.some(h=>h.includes(nz(lbl(ln))))))continue;dev[ln]={p:0,a:0,z:1};have.push(nz(ln))}}
@@ -1252,7 +1258,7 @@ function toRender(){
  $('toWarn').innerHTML=g.noScale.length?`<div class="towarn">Runs on page ${g.noScale.join(', ')} have no scale, so they are left out. Open the page and set its scale.</div>`:'';
  const sum=k=>g.dev.filter(d=>!/^(Not in legend|From notes:|Fixture type EM$)/.test(d[0])).reduce((a,b)=>a+b[1][k],0);
  $('toDev').innerHTML=g.dev.length?`<tr><th>Device</th><th class="r">On plans</th><th class="r">Added</th><th class="r">Total</th></tr>`+devGroups(g.dev)+`<tr class="sum"><td>Total devices <span style="font-weight:400;color:var(--mute)">(not counting Not in legend, EM tags or callout items)</span></td><td class="r">${sum('p')}</td><td class="r">${sum('a')?'+'+sum('a'):''}</td><td class="r">${sum('p')+sum('a')}</td></tr>`+annos(g.dev).map(a=>`<tr><td colspan="4" style="color:var(--mute);font-size:12.5px">Note: ${esc(a.t)}</td></tr>`).join('')+(()=>{const b=boxTotal(g.dev);return b.p+b.a?`<tr class="sum"><td>Device boxes <span style="font-weight:400;color:var(--mute)">(one per device; recessed, lay-in and strip fixtures and equipment left out; switches side by side are counted as separate boxes)</span></td><td class="r">${b.p}</td><td class="r">${b.a?'+'+b.a:''}</td><td class="r">${b.p+b.a}</td></tr>`+boxRows(g.dev).map(([k,p,a])=>`<tr><td style="padding-left:22px">${esc(k)}</td><td class="r">${p}</td><td class="r">${a?'+'+a:''}</td><td class="r">${p+a}</td></tr>`).join(''):''})():`<tr><td style="color:var(--mute)">${src.kind==='pdf'?(atRun?'Counting…':'No devices found yet.'):'Open the plan PDF and every device on the electrical sheets is counted automatically.'}</td></tr>`;
- $('toSched').innerHTML=schedHtml();if($('ntSheet').classList.contains('show'))$('ntBody').innerHTML=notesHtml();$('toRuns').innerHTML=g.runs.length?`<tr><th>Run type</th><th class="r">Measured</th><th class="r">With ${g.waste}%</th></tr>`+g.runs.map(([n,f])=>`<tr><td>${esc(n)}</td><td class="r">${Math.round(f)} ft</td><td class="r">${Math.ceil(f*wf*(g.autoR.has(n)?g.route:1))} ft</td></tr>`).join(''):'<tr><td style="color:var(--mute)">No runs measured yet.</td></tr>';
+ $('toSched').innerHTML=schedHtml();if($('ntSheet').classList.contains('show'))$('ntBody').innerHTML=notesHtml();$('toRuns').innerHTML=g.runs.length?`<tr><th>Run type</th><th class="r">Measured</th><th class="r">With ${g.waste}%</th></tr>`+g.runs.map(([n,f])=>`<tr class="hlrun${n===hlRunK?' on':''}" data-r="${esc(n)}"><td>${esc(n)}</td><td class="r">${Math.round(f)} ft</td><td class="r">${Math.ceil(f*wf*(g.autoR.has(n)?g.route:1))} ft</td></tr>`).join(''):'<tr><td style="color:var(--mute)">No runs measured yet.</td></tr>';
 }
 $('toBtn').onclick=()=>{$('toAuto').textContent=src.kind!=='pdf'?'Open a plan PDF and the count runs automatically.':atMsg;if(src.kind==='pdf'&&!ATD&&!atRun)autoTakeoff(false);$('toWaste').value=store.get('pm:towaste')??10;$('toRoute').value=store.get('pm:toroute')??1;toRender();$('toSheet').classList.add('show')};
 $('toClose').onclick=()=>$('toSheet').classList.remove('show');
@@ -1605,7 +1611,7 @@ $('autoAdd').onclick=()=>{
 Object.defineProperty(window.__pm,"page",{get:()=>pageObj});Object.assign(window.__pm,{scanTakeoff,scanLegend,scanRaster,rasterFind,isScanPage,ocrScan,pageImgScale,unlistedCircles,unlistedSyms,fClassify,legTags,plainS,dedupeM,gfciFix,runsOf,ocrRect,pagePaths,pathsOf,matchExample,txtIndex,textOf,autoTakeoff,learnLegend,vecMatches,autoFrom,shapeMatches,pageRaster,autoList:()=>autoList(),pageText,get autoP(){return autoP}});
 $('autoNames').innerHTML=[...new Set(SYMS.map(s=>s.n).concat(Object.values(TAGN)))].map(n=>`<option value="${esc(n)}">`).join('');
 // ---------- automatic takeoff: learn symbols from the legend, count every electrical plan sheet ----------
-const AUTO_V=109;let ATD=null,atRun=null,atMsg='';
+const AUTO_V=110;let ATD=null,atRun=null,atMsg='';
 const atKey=()=>'pmauto:'+src.key,atxKey=n=>'pmax:'+src.key+':'+n;
 const STOPW=new Set('general purpose wall mounted ceiling device unit or with on off the and for type of a new field configurable sliding'.split(' '));
 function nameToks(n,base){let t=String(n).toLowerCase();if(base)t=t.replace(/\(.*?\)/g,' ');t=t.replace(/[()\/,.]/g,' ').replace(/\b([34])\s*-\s*way\b/g,'$1way').replace(/quadr[au]plex/g,'quad').replace(/audio\s+visual/g,'horn strobe').replace(/notification\s+(device\s+)?visual/g,'strobe').replace(/\bdetection\b/g,'smoke detector');
@@ -2160,7 +2166,7 @@ async function autoTakeoff0(force){
   let iTags=[];if(false){try{iTags=await legendInnerTags(legend);if(iTags.length)console.log('AT inner tags',JSON.stringify(iTags.map(x=>x.t+'='+x.name)))}catch(e){console.warn(e)}}
   const swT=ocrOK?switchTemplates(legend):null;if(swT)console.log('AT switch templates',swT.fam.map(f=>f.t+'='+f.name).join('; '));
   let gTags={};if(false){try{gTags=await legendGlyphTags(legend);if(Object.keys(gTags).length)console.log('AT glyph tags',JSON.stringify(gTags))}catch(e){console.warn(e)}}
-  const codes=await readSchedule();if(codes.length)console.log('AT sched',codes.join(','));const pp=await planPages([...new Set(legend.map(e=>e.page))]),pages={},runs={},unl={};let swH=0,codesInf=0;
+  const codes=await readSchedule();if(codes.length)console.log('AT sched',codes.join(','));const pp=await planPages([...new Set(legend.map(e=>e.page))]),pages={},runs={},runPts={},unl={};let swH=0,codesInf=0;
   // no readable fixture schedule (often pasted in as a picture): take repeated fixture tags from the lighting plans themselves
   if(!codes.length){try{const cnt={},hts={},pan=new Set();for(let n=1;n<=pdf.numPages;n++){const T=await textOf(await pdf.getPage(n),key+':'+n);if(T.ocr)continue;for(const t of T){const m=t.s.match(/\bPANEL(?:BOARD)?\s*:?\s*"?([A-Z]{1,3}\d{0,2}[A-Z]?)\b/i);if(m)pan.add(m[1].toUpperCase())}}
     for(const q of pp){if(!(q.titles||[]).some(t=>/LIGHTING/i.test(t.s))||(q.titles||[]).some(t=>/DEMO/i.test(t.s)))continue;const T=await textOf(await pdf.getPage(q.n),key+':'+q.n);if(T.ocr)continue;
@@ -2176,7 +2182,7 @@ async function autoTakeoff0(force){
    let all=[];const FX=/FIXTURE|LIGHT\b|LIGHTS\b|LUMINAIRE|DOWNLIGHT|TROFFER|PENDAN?T|SCONCE|STRIPLIGHT|SKYLIGHT|CANOPY|WALL ?WASH|LIGHT PACK|MONOPOINT|FLAT PANEL/i;for(const e of legend){await tick();if(key!==src.key)return;if(!e.E.length||(ocrDoc&&e.E.length>24)||(codes.length&&FX.test(e.name)&&!/EXIT|EMERGENCY/i.test(e.name)))continue;const m=matchExample(e.E,e.Et,tgt,{...o0,kr});if(!m||(ocrDoc&&(m.asz<(e.E.length>=3?4.5:7)||e.E.length>24)))continue;for(const c of m.cand)all.push({...c,name:e.name})}
    const st=isLt(titles)?schedTags(T,codes,hm):[];const kind=sepKinds?(sheetKind(titles)||new Set(['power'])):null;const lt=T.ocr?[]:legTags(T,legend,kind);const ps=kind&&kind.has('lighting')?plainS(T,swH):[];const fc=!T.ocr&&(!kind||kind.has('special'))?fClassify(P,T,legend):null;if(fc&&fc.out.length)all=all.filter(c=>!fc.names.has(c.name));
    if(ocrDoc)all=all.concat(ocrLights(P,legend,all,km));if(ocrDoc){try{await subLetters(pg,P,all,key)}catch(e){console.warn(e)}all=all.filter(c=>!c.solo||/^Fixture type /.test(c.name))}if(ocrDoc){try{const qh=quadHits(P,legend,all);if(qh.length){all=all.filter(c=>!qh.some(q=>c.x<q.x+q.w&&c.x+c.w>q.x&&c.y<q.y+q.h&&c.y+c.h>q.y&&/RECEPTACLE|OUTLET/i.test(c.name)&&c.name!==q.name)).filter(c=>!(c.name===qh[0].name&&qh.some(q=>Math.abs(c.x+c.w/2-q.x-q.w/2)<4&&Math.abs(c.y+c.h/2-q.y-q.h/2)<4)));all=all.concat(qh)}}catch(e){console.warn(e)}}if(ocrDoc&&inT.length){try{all=all.concat(innerShapeHits(P,inT,all))}catch(e){console.warn(e)}}if(ocrDoc&&iTags.length){try{all=all.concat(innerTagHits(await glyphWords(pg,P,key+':'+n),P,all,iTags))}catch(e){console.warn(e)}}if(ocrDoc&&swT){try{const sh=switchGlyphHits(P,swT,all);await labelSwitchSubs(sh,key);all=all.concat(sh)}catch(e){console.warn(e)}}if(ocrDoc&&Object.keys(gTags).length){try{all=all.concat(glyphTagHits(await glyphWords(pg,P,key+':'+n),P,all,gTags))}catch(e){console.warn(e)}}all.forEach(c=>c.src='vec');const S_=(a,n)=>a.map(c=>(c.src=n,c));all=gfciFix(dedupeM(all.concat(S_(fc&&fc.out.length?fc.out:[],'fc'),S_(st.length&&codesInf?st.concat(boxedTags(P,T).filter(c=>!/^Fixture type /.test(c.name)||!codes.includes(c.name.slice(13)))):st.length?st:boxedTags(P,T).filter(c=>!codes.length||!/^Fixture type /.test(c.name)||codes.includes(c.name.slice(13))),'st'),S_(switchTags(P,T),'sw'),S_(lt,'lt'),S_(ps,'ps'))),T);if(kind)all=all.filter(c=>/^Fixture type/.test(c.name)?kind.has('lighting'):allowed(kind,catOf(c.name)));
-   if(!T.ocr&&!demo){try{const r=await runsOf(pg,T);try{{const u1=unlistedCircles(P,all,T).concat(unlistedSyms(P,runsOf.kept,all,T));var uAll=u1.concat(unlistedRepeats(P,all,T,u1))}for(const u0 of uAll){const u=u0.tx!=null?u0:{...u0,tx:txNear(T,u0)};if(u.tx&&T.some(t=>u.tx.includes(t.s.trim())&&t.x+t.w/2>u.x-4&&t.x+t.w/2<u.x+u.w+12&&t.y+t.h/2>u.y-14&&t.y+t.h/2<u.y+u.h+14&&all.some(c=>c.x<t.x+t.w&&c.x+c.w>t.x&&c.y<t.y+t.h&&c.y+c.h>t.y)))continue;{const tg=u.tx&&T.find(t=>t.s.trim()===u.tx&&t.x+t.w/2>u.x-4&&t.x+t.w/2<u.x+u.w+12&&t.y+t.h/2>u.y-14&&t.y+t.h/2<u.y+u.h+14);u.tagH=tg?tg.h:0}u.inside=!!u.tx&&T.some(t=>t.x+t.w/2>u.x&&t.x+t.w/2<u.x+u.w&&t.y+t.h/2>u.y&&t.y+t.h/2<u.y+u.h&&u.tx.includes(t.s.trim()));if(u0.tx==null&&u.tx)u.k+='-'+u.tx;(unl[u.k]=unl[u.k]||[]).push({...u,n,d:demo||inDemo(u,titles)?1:0})}}catch(e){console.warn(e)}if(Object.keys(r).length)runs[n]=Object.fromEntries(Object.entries(r).map(([k,v])=>[k==='Branch circuit'&&kind?'Branch circuit ('+[...kind].join(' / ')+' sheets)':k,Math.round(v)]));await detectScale(n)}catch(e){console.warn(e)}}
+   if(!T.ocr&&!demo){try{const r=await runsOf(pg,T);{const rp=(runPts[n]=runPts[n]||{});for(const kq of runsOf.kept||[])(rp[kq.ty]=rp[kq.ty]||[]).push(kq.pts.map(q=>[Math.round(q[0]*10)/10,Math.round(q[1]*10)/10]))}try{{const u1=unlistedCircles(P,all,T).concat(unlistedSyms(P,runsOf.kept,all,T));var uAll=u1.concat(unlistedRepeats(P,all,T,u1))}for(const u0 of uAll){const u=u0.tx!=null?u0:{...u0,tx:txNear(T,u0)};if(u.tx&&T.some(t=>u.tx.includes(t.s.trim())&&t.x+t.w/2>u.x-4&&t.x+t.w/2<u.x+u.w+12&&t.y+t.h/2>u.y-14&&t.y+t.h/2<u.y+u.h+14&&all.some(c=>c.x<t.x+t.w&&c.x+c.w>t.x&&c.y<t.y+t.h&&c.y+c.h>t.y)))continue;{const tg=u.tx&&T.find(t=>t.s.trim()===u.tx&&t.x+t.w/2>u.x-4&&t.x+t.w/2<u.x+u.w+12&&t.y+t.h/2>u.y-14&&t.y+t.h/2<u.y+u.h+14);u.tagH=tg?tg.h:0}u.inside=!!u.tx&&T.some(t=>t.x+t.w/2>u.x&&t.x+t.w/2<u.x+u.w&&t.y+t.h/2>u.y&&t.y+t.h/2<u.y+u.h&&u.tx.includes(t.s.trim()));if(u0.tx==null&&u.tx)u.k+='-'+u.tx;(unl[u.k]=unl[u.k]||[]).push({...u,n,d:demo||inDemo(u,titles)?1:0})}}catch(e){console.warn(e)}if(Object.keys(r).length)runs[n]=Object.fromEntries(Object.entries(r).map(([k,v])=>[k==='Branch circuit'&&kind?'Branch circuit ('+[...kind].join(' / ')+' sheets)':k,Math.round(v)]));await detectScale(n)}catch(e){console.warn(e)}}
    if(all.some(c=>/^Fixture type /.test(c.name)))for(const c of all){const m=c.name.match(/^Fixture type ([A-Z]{1,3}\d?)$/);if(!m||codes.includes(m[1]))continue;if(!(m[1] in legWord))legWord[m[1]]=await legendWordFor(m[1],legend);if(legWord[m[1]])c.name=legWord[m[1]]}
    pages[n]=all.map(c=>({n:c.name,x:+c.x.toFixed(1),y:+c.y.toFixed(1),w:+c.w.toFixed(1),h:+c.h.toFixed(1),d:demo||inDemo(c,titles)?1:0}))}
   {const allu=Object.values(unl).flat();for(const k of Object.keys(unl)){unl[k]=unl[k].filter(u=>!allu.some(v=>v!==u&&v.n!==u.n&&Math.abs(v.x-u.x)<8&&Math.abs(v.y-u.y)<8));if(!unl[k].length)delete unl[k]}}
@@ -2198,9 +2204,9 @@ async function autoTakeoff0(force){
   let sched=[];try{sched=await readAllSchedules(codes)}catch(e){console.warn(e)}
   let notes=[],wire=null;try{const np=[...new Set([...pp.map(q=>q.n),...legend.map(e=>e.page)])].sort((a,b)=>a-b);notes=await readNotes(np);const Ts=[];for(const n of [...new Set(legend.map(e=>e.page))].concat(np))Ts.push(await textOf(await pdf.getPage(n),key+':'+n));wire=wireSpec(Ts)}catch(e){console.warn(e)}
   const labels={};for(const e of legend)if(e.legend&&!labels[e.name])labels[e.name]=tidyLabel(e.legend);for(const c of codes)labels['Fixture type '+c]=c==='EM'?'EM – emergency battery version of the fixture tagged beside it (not a separate fixture)':c+(SCHED_DESC[c]?' – '+tidyLabel(SCHED_DESC[c]):' (fixture type)');
-  try{const co=await readCallouts(key);for(const c of co){(pages[c.n]=pages[c.n]||[]).push(c.it);if(c.len){runs[c.n]=runs[c.n]||{};runs[c.n][c.run]=Math.round((runs[c.n][c.run]||0)+c.len)}}}catch(e){console.warn(e)}
+  try{const co=await readCallouts(key);for(const c of co){(pages[c.n]=pages[c.n]||[]).push(c.it);if(c.len){runs[c.n]=runs[c.n]||{};runs[c.n][c.run]=Math.round((runs[c.n][c.run]||0)+c.len);if(c.pts){const rp=(runPts[c.n]=runPts[c.n]||{});(rp[c.run]=rp[c.run]||[]).push(...c.pts)}}}}catch(e){console.warn(e)}
   let home=false;if(!Object.values(pages).some(l=>l&&l.some(c=>!c.d))&&!legend.length){try{const h=await homeTakeoff(key);if(h){Object.assign(pages,h.pages);Object.assign(labels,h.labels);unlisted.push(...h.unlisted);home=true}}catch(e){console.warn(e)}}
-  ATD={v:AUTO_V,at:Date.now(),legend:[...new Set(legend.map(e=>e.name))],pages,sched,runs,notes,wire,unlisted,labels,home};
+  ATD={v:AUTO_V,at:Date.now(),legend:[...new Set(legend.map(e=>e.name))],pages,sched,runs,runPts,notes,wire,unlisted,labels,home};
   if(key===src.key){store.set(atKey(),ATD);for(const n of Object.keys(pages))store.set(atxKey(n),null)}
   atStatus(atSummaryLine());
  }catch(e){console.error(e);atStatus('The automatic count could not read this PDF.')}finally{atRun=null;atRefresh()}})();
@@ -2238,6 +2244,7 @@ function traceFeeder(segs,box){const [x0,y0,x1,y1]=box,db=q=>Math.hypot(Math.max
  const own=open.filter(P=>lead.includes(P)||(sLen(P)<30&&Math.min(d(P[0],tip),d(P[P.length-1],tip))<1.5));
  const st=open.filter(P=>!own.includes(P)&&sLen(P)>12&&sDist(tip,P)<9).sort((a,b)=>sDist(tip,a)-sDist(tip,b))[0];if(!st)return 0;
  const ch=[st];let L=sLen(st);for(const e0 of [st[0],st[st.length-1]]){let e=e0;for(let g=0;g<60;g++){const nx=open.filter(P=>!ch.includes(P)&&!own.includes(P)&&sLen(P)>2&&(d(P[0],e)<1.5||d(P[P.length-1],e)<1.5));if(nx.length!==1)break;const P=nx[0];ch.push(P);L+=sLen(P);e=d(P[0],e)<1.5?P[P.length-1]:P[0]}}
+ traceFeeder.last=ch;
  return L>=30?L:0}
 async function readCallouts(key){const out=[];
  for(let n=1;n<=pdf.numPages;n++){const inf=await sheetInfo(n);if(!inf.e||inf.demo||inf.oneLine)continue;
@@ -2249,7 +2256,7 @@ async function readCallouts(key){const out=[];
    for(const sg of txt.matchAll(/\(N\)\s*(.*?)(?=\(N\)|\(E\)|\bPROVI?DE\b|\bPROVED\b|$)/g)){const body=sg[1].trim();if(!body)continue;const m=body.match(/^([A-Z][A-Z0-9 \/-]*?)\s+([\d.,]+\s*(?:A|KVA|KW|HP)\b(?:[,\s]+\d+(?:\/\d+)?\s*V\b)?(?:[,\s]+\d+\s*P\b)?(?:[,\s]+\d\s*Ø)?(?:[,\s]+\d\s*W\b)?)\s*(.*)$/);
     if(m)out.push(it(`New ${m[1].trim()} ${m[2].replace(/[,\s]+$/,'')}`+(m[3]?` (${cap(m[3]).replace(/\.$/,'')})`:'')));else out.push(it('New '+cap(body).slice(0,90)))}
    const fs=[...txt.matchAll(/PRO(?:VIDE|VED)\s*(?:NEW\s*)?(\(\d+\)\s*(?:SETS? OF\s*)?(?:\(\d+\))?\s*#\s*[\d\/]+(?:\s*(?:KCMIL|MCM|AWG))?(?:\s*(?:&|AND|\+|,)\s*\(\d+\)\s*#\s*[\d\/]+(?:\s*(?:KCMIL|MCM|AWG))?\s*(?:CU\s*)?(?:GRD|GROUND|GND|G|N|NEUTRAL)?)*)\s*IN\s*(\(\d+\)\s*)?(\d+(?:[.\-\/]\d+)?\s*(?:"|IN\b|INCH))\s*((?:UNDERGROUND\s*)?(?:SCHEDULE\s*\d+\s*PVC|PVC|EMT|RGS|IMC|RMC|GRC|LFMC|FMC)?)\s*(?:CONDUIT)?/gi)];
-   if(fs.length){for(const f of fs){const w=f[1].replace(/\s+/g,'').replace(/&|AND/gi,' + ').replace(/GRD|GND/gi,' ground').replace(/\s+/g,' ').trim();const win=txt.slice(f.index+f[0].length-40,f.index+f[0].length+60).toUpperCase();const ty=(win.match(/SCHEDULE\s*\d+\s*PVC|\bEMT\b|\bRGS\b|\bIMC\b|\bRMC\b|\bGRC\b|\bPVC\b/)||[''])[0].replace(/SCHEDULE\s*(\d+)\s*PVC/,'Schedule $1 PVC');const ug=/UNDERGROUND/.test(win)?'underground ':'';{let L=0;try{L=traceFeeder(await lineSegsOf(n),[x0,y0,x1,y1])}catch(e){console.warn(e)}const base=`Feeder ${w} in ${f[2]?f[2].trim()+' ':''}${f[3].replace(/\s+/g,'')} ${ug}${ty?ty+' ':''}conduit`;const o=it(base+(L?'':' (length: measure with the Run tool)'));if(L){o.len=L;o.run=base}out.push(o)}}}
+   if(fs.length){for(const f of fs){const w=f[1].replace(/\s+/g,'').replace(/&|AND/gi,' + ').replace(/GRD|GND/gi,' ground').replace(/\s+/g,' ').trim();const win=txt.slice(f.index+f[0].length-40,f.index+f[0].length+60).toUpperCase();const ty=(win.match(/SCHEDULE\s*\d+\s*PVC|\bEMT\b|\bRGS\b|\bIMC\b|\bRMC\b|\bGRC\b|\bPVC\b/)||[''])[0].replace(/SCHEDULE\s*(\d+)\s*PVC/,'Schedule $1 PVC');const ug=/UNDERGROUND/.test(win)?'underground ':'';{let L=0;try{L=traceFeeder(await lineSegsOf(n),[x0,y0,x1,y1])}catch(e){console.warn(e)}const base=`Feeder ${w} in ${f[2]?f[2].trim()+' ':''}${f[3].replace(/\s+/g,'')} ${ug}${ty?ty+' ':''}conduit`;const o=it(base+(L?'':' (length: measure with the Run tool)'));if(L){o.len=L;o.run=base;o.pts=traceFeeder.last.map(P=>P.map(q=>[Math.round(q[0]*10)/10,Math.round(q[1]*10)/10]))}out.push(o)}}}
    for(const q of txt.matchAll(/PROVIDE\s+(?:NEW\s+)?([\d"'.]+\s*[xX×]\s*[\d"'.]+)\s*(POLYCONCRETE\s+)?(QUAZITE|PULL|JUNCTION|HANDHOLE|HAND HOLE)\s*(BOX|HOLE)?/gi))out.push(it(`${q[1].replace(/\s+/g,'')} ${q[2]?'polyconcrete ':''}${cap(q[3])} ${cap(q[4]||'box')}`.replace(/Quazite box/,'Quazite box')));
    const g=txt.match(/PROVIDE\s+(?:A\s+|NEW\s+)?(\d[\d.,]*\s*KW\b[^.]*?GENERATOR)/i);if(g)out.push(it(cap(g[1]).replace(/\s+/g,' ')));
   }}
@@ -2358,18 +2365,40 @@ function atSummaryLine(){if(!ATD)return'';const ps=Object.keys(ATD.pages);if(!ps
 function atRefresh(){atDraw();if($('toSheet').classList.contains('show'))toRender();if($('ntSheet').classList.contains('show')&&ATD)$('ntBody').innerHTML=notesHtml();coSummary&&0}
 function hlRings(){if(!hlName)return'';const r=[];for(const ly of ['pm:','pmt:'])for(const it of pageItems(pageNo,ly))if(devName(it)===hlName){const [x,y]=center(it);r.push(`<circle cx="${x}" cy="${y}" r="${Math.max(10,14/z)}" fill="#f97316" fill-opacity=".25" stroke="#f97316" stroke-width="${Math.max(2,3/z)}" style="pointer-events:none"/>`)}return r.join('')}
 function atDraw(){
- const g=$('autoG');if(!g)return;if(mode!=='to'){g.innerHTML='';return}if(!ATD||!ATD.pages[pageNo]){g.innerHTML=hlRings();return}
+ const g=$('autoG');if(!g)return;if(mode!=='to'){g.innerHTML='';return}if(!ATD||!ATD.pages[pageNo]){g.innerHTML=hlRings()+hlRunSvg();return}
  const ex=new Set(store.get(atxKey(pageNo))||[]);const sw=Math.max(2,3/z);
- g.innerHTML=ATD.pages[pageNo].map((c,i)=>c.d?'':hlName&&c.n===hlName&&!ex.has(i)?`<rect data-ai="${i}" x="${c.x-3}" y="${c.y-3}" width="${c.w+6}" height="${c.h+6}" fill="#f97316" fill-opacity=".35" stroke="#f97316" stroke-width="${sw}"/>`:hlName&&!ex.has(i)?`<rect data-ai="${i}" x="${c.x-1}" y="${c.y-1}" width="${c.w+2}" height="${c.h+2}" fill="#16a34a" fill-opacity=".05" stroke="#16a34a" stroke-opacity=".35" stroke-width=".6"/>`:ex.has(i)?`<g data-ai="${i}"><rect x="${c.x-1}" y="${c.y-1}" width="${c.w+2}" height="${c.h+2}" fill="#d62828" fill-opacity=".12" stroke="#d62828" stroke-width=".8"/><path d="M${c.x-1} ${c.y-1}L${c.x+c.w+1} ${c.y+c.h+1}M${c.x+c.w+1} ${c.y-1}L${c.x-1} ${c.y+c.h+1}" stroke="#d62828" stroke-width=".8"/></g>`:`<rect data-ai="${i}" x="${c.x-1}" y="${c.y-1}" width="${c.w+2}" height="${c.h+2}" fill="#16a34a" fill-opacity=".14" stroke="#16a34a" stroke-width=".8"/>`).join('')+hlRings();
+ g.innerHTML=ATD.pages[pageNo].map((c,i)=>c.d?'':hlName&&c.n===hlName&&!ex.has(i)?`<rect data-ai="${i}" x="${c.x-3}" y="${c.y-3}" width="${c.w+6}" height="${c.h+6}" fill="#f97316" fill-opacity=".35" stroke="#f97316" stroke-width="${sw}"/>`:hlName&&!ex.has(i)?`<rect data-ai="${i}" x="${c.x-1}" y="${c.y-1}" width="${c.w+2}" height="${c.h+2}" fill="#16a34a" fill-opacity=".05" stroke="#16a34a" stroke-opacity=".35" stroke-width=".6"/>`:ex.has(i)?`<g data-ai="${i}"><rect x="${c.x-1}" y="${c.y-1}" width="${c.w+2}" height="${c.h+2}" fill="#d62828" fill-opacity=".12" stroke="#d62828" stroke-width=".8"/><path d="M${c.x-1} ${c.y-1}L${c.x+c.w+1} ${c.y+c.h+1}M${c.x+c.w+1} ${c.y-1}L${c.x-1} ${c.y+c.h+1}" stroke="#d62828" stroke-width=".8"/></g>`:`<rect data-ai="${i}" x="${c.x-1}" y="${c.y-1}" width="${c.w+2}" height="${c.h+2}" fill="#16a34a" fill-opacity=".14" stroke="#16a34a" stroke-width=".8"/>`).join('')+hlRings()+hlRunSvg();
 }
 let hlName=null,hlLock=false;
+let hlRunK=null,hlRunLock=false,runFrom={};
+// which line work a Runs row stands for: auto-traced lines (feeders, branch circuits) or runs drawn with the Run tool
+function runSrc(k){if(runFrom[k])return{autos:runFrom[k]};if(/THHN|branch circuits/i.test(k)&&!/^Auto: /.test(k))return{auto:'Branch circuit'};if(/^Auto: /.test(k))return{auto:k.slice(6)};return{tag:k}}
+function runPolys(k,n){const s=runSrc(k),out=[];
+ if((s.auto||s.autos)&&ATD&&ATD.runPts&&ATD.runPts[n]){for(const [ty,l] of Object.entries(ATD.runPts[n]))if(ty===s.auto||(s.autos&&s.autos.includes(ty))||(s.auto==='Branch circuit'&&/branch/i.test(ty)))out.push(...l)}
+ if(s.tag)for(const it of pageItems(n,'pmt:'))if(it.t==='run'&&(it.tag||'Untyped run')===s.tag&&it.pts)out.push(it.pts);
+ return out}
+function runPages(k){const out=[];if(src.kind==='pdf')for(let p=1;p<=pdf.numPages;p++)if(runPolys(k,p).length)out.push(p);return out}
+function hlRunSvg(){if(!hlRunK)return'';const sw=Math.max(3,5/z);return runPolys(hlRunK,pageNo).map(P=>`<path d="M${P.map(q=>q[0]+' '+q[1]).join('L')}" fill="none" stroke="#f97316" stroke-opacity=".75" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" style="pointer-events:none"/>`).join('')}
+function hlRunRows(){for(const r of document.querySelectorAll('#toRuns tr.hlrun'))r.classList.toggle('on',r.dataset.r===hlRunK)}
+function setHlRun(k,lock){hlRunK=k;hlRunLock=!!(k&&lock);if(k&&hlName)setHl(null,false);hlRunRows();atDraw()}
+function hlRunFocus(){hlFocus()}
+function hlRunInit(){const t=$('toRuns');if(!t)return;
+ t.addEventListener('mouseover',e=>{if(hlRunLock)return;const r=e.target.closest('tr.hlrun');if(r&&r.dataset.r!==hlRunK)setHlRun(r.dataset.r,false)});
+ t.addEventListener('mouseleave',()=>{if(!hlRunLock&&hlRunK)setHlRun(null,false)});
+ t.addEventListener('click',e=>{const r=e.target.closest('tr.hlrun');if(!r)return;const k=r.dataset.r;
+  if(hlRunLock&&hlRunK===k){setHlRun(null,false);toast('Highlight off.');return}
+  setHlRun(k,true);const pg=runPages(k);
+  if(!pg.length){toast('There are no drawn lines to show for this run.');return}
+  if(!pg.includes(pageNo)){gotoPage(pg[0]).then(()=>{atDraw();hlRunFocus()});toast(`Showing ${k} on page ${pg[0]}`+(pg.length>1?`. Also on page ${pg.slice(1).join(', ')}.`:'.'),4500);return}
+  hlRunFocus();toast(`${k} highlighted in orange`+(pg.length>1?`. Also on page ${pg.filter(p=>p!==pageNo).join(', ')}.`:'.')+' Tap the row again to turn it off.',4500)});
+}
 function hlPages(n){const out=[];if(ATD)for(const [p,l] of Object.entries(ATD.pages)){const ex=new Set(store.get(atxKey(+p))||[]);if(l.some((c,i)=>c.n===n&&!c.d&&!ex.has(i)))out.push(+p)}if(src.kind==='pdf')for(let p=1;p<=pdf.numPages;p++)if(!out.includes(p)&&['pm:','pmt:'].some(ly=>pageItems(p,ly).some(it=>devName(it)===n)))out.push(p);return out.sort((a,b)=>a-b)}
-function hlFocus(){if(!hlName)return;const b=[];if(ATD&&ATD.pages[pageNo]){const ex=new Set(store.get(atxKey(pageNo))||[]);ATD.pages[pageNo].forEach((c,i)=>{if(c.n===hlName&&!c.d&&!ex.has(i))b.push([c.x,c.y],[c.x+c.w,c.y+c.h])})}
- for(const ly of ['pm:','pmt:'])for(const it of pageItems(pageNo,ly))if(devName(it)===hlName){const [x,y]=center(it);b.push([x-8,y-8],[x+8,y+8])}
+function hlFocus(){if(!hlName&&!hlRunK)return;const b=[];if(hlRunK)b.push(...runPolys(hlRunK,pageNo).flat());else if(ATD&&ATD.pages[pageNo]){const ex=new Set(store.get(atxKey(pageNo))||[]);ATD.pages[pageNo].forEach((c,i)=>{if(c.n===hlName&&!c.d&&!ex.has(i))b.push([c.x,c.y],[c.x+c.w,c.y+c.h])})}
+ if(hlName)for(const ly of ['pm:','pmt:'])for(const it of pageItems(pageNo,ly))if(devName(it)===hlName){const [x,y]=center(it);b.push([x-8,y-8],[x+8,y+8])}
  if(!b.length)return;const r=vp.getBoundingClientRect();let vw=r.width;const ts=$('toSheet');if(ts&&ts.classList.contains('show')){const q=ts.getBoundingClientRect();if(q.left>r.left+200&&q.left<r.right)vw=q.left-r.left}
  const x0=Math.min(...b.map(p=>p[0])),x1=Math.max(...b.map(p=>p[0])),y0=Math.min(...b.map(p=>p[1])),y1=Math.max(...b.map(p=>p[1]));const pad=40;
  z=Math.max(.05,Math.min(4,(vw-pad*2)/Math.max(60,x1-x0),(r.height-pad*2)/Math.max(60,y1-y0)));tx=vw/2-(x0+x1)/2*z;ty=r.height/2-(y0+y1)/2*z;applyView();atDraw()}
-function setHl(n,lock){hlName=n;hlLock=!!lock;document.querySelectorAll('#toDev tr.hlrow').forEach(r=>r.classList.toggle('on',r.dataset.n===n));atDraw()}
+function setHl(n,lock){hlName=n;hlLock=!!lock;if(n&&hlRunK){hlRunK=null;hlRunLock=false;hlRunRows()}document.querySelectorAll('#toDev tr.hlrow').forEach(r=>r.classList.toggle('on',r.dataset.n===n));atDraw()}
 function hlInit(){const t=$('toDev');
  t.addEventListener('mouseover',e=>{if(hlLock)return;const r=e.target.closest('tr.hlrow');if(r&&r.dataset.n!==hlName)setHl(r.dataset.n,false)});
  t.addEventListener('mouseleave',()=>{if(!hlLock&&hlName)setHl(null,false)});
@@ -2393,7 +2422,7 @@ function applyRole(r){if(r!=='admin'&&r!=='pm'&&mode==='to')setMode('mk');role=r
 $('roleSel').onchange=e=>applyRole(e.target.value);
 // ---------- start ----------
 lsLoadAll();buildRail();buildPalette();setSheetSize();coLoad();coSummary();
-$('demoImg').style.display='none';hlInit();
+$('demoImg').style.display='none';hlInit();hlRunInit();
 loadItems();requestAnimationFrame(fit);
 new ResizeObserver(()=>{if(!act)renderSel()}).observe(vp);
 window.addEventListener('resize',()=>scheduleDetail());
