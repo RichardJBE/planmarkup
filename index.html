@@ -183,7 +183,7 @@ body[data-role=crew] .main,body[data-role=office] .main{grid-template-columns:1f
 body[data-role=crew] #coBtn,body[data-role=crew] #exportBtn,body[data-role=crew] #printBtn,body[data-role=crew] #undo,body[data-role=crew] #redo,body[data-role=crew] .co,body[data-role=office] #undo,body[data-role=office] #redo{display:none}
 .rolesel{height:40px;border:1px dashed var(--mute);border-radius:8px;background:var(--panel2);padding:0 8px;font-size:14px}
 #printArea{display:none}
-#toDev tr.hlrow{cursor:pointer}#toDev tr.hlrow:hover td{background:rgba(249,115,22,.12)}#toDev tr.hlrow.on td{background:rgba(249,115,22,.28)}#toRuns tr.hlrun,#toFit tr.hlrun{cursor:pointer}#toRuns tr.hlrun:hover td,#toFit tr.hlrun:hover td{background:rgba(249,115,22,.12)}#toRuns tr.hlrun.on td,#toFit tr.hlrun.on td{background:rgba(249,115,22,.28)}
+#toDev tr.hlrow{cursor:pointer}#toDev tr.hlrow:hover td{background:rgba(249,115,22,.12)}#toDev tr.hlrow.on td{background:rgba(249,115,22,.28);background:color-mix(in srgb,var(--hc,#f97316) 26%,transparent)}#toRuns tr.hlrun,#toFit tr.hlrun{cursor:pointer}#toRuns tr.hlrun:hover td,#toFit tr.hlrun:hover td{background:rgba(249,115,22,.12)}#toRuns tr.hlrun.on td,#toFit tr.hlrun.on td{background:rgba(249,115,22,.28)}
 .empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg,#f3f4f6);z-index:5;padding:20px}.empty>div{max-width:420px;text-align:center;background:var(--panel,#fff);border:2px dashed var(--line,#ccc);border-radius:16px;padding:32px 24px}.empty h3{margin:12px 0 6px;font-size:22px}.empty p{margin:0 0 18px;color:var(--mute);font-size:15px}.empty .btn{font-size:17px;height:52px;padding:0 26px;background:#d62828;color:#fff;border-color:#d62828}.empty svg{width:56px;height:56px;color:var(--mute)}
 @media print{@page{size:letter;margin:0}html,body{height:auto!important;overflow:visible!important;background:#fff!important}
  .app,.cosheet,.toast,.modal,.loading,.ghost{display:none!important}
@@ -1230,7 +1230,7 @@ function toGather(){
 }
 const CATL={equip:'Equipment, feeders and boxes (read from the callouts)',lighting:'Lighting fixtures',controls:'Switches and lighting controls',power:'Receptacles and power',fire:'Fire alarm',security:'Security and access',unlisted:'Not in legend (review)',existing:'Existing to remain (E), not in the total'};
 function devGroups(dev){const G={};for(const d of dev){const c=/^Fixture type/.test(d[0])?'lighting':/^Not in legend/.test(d[0])?'unlisted':/^Existing to remain/.test(d[0])?'existing':catOf(d[0]);(G[c]=G[c]||[]).push(d)}
- return Object.keys(CATL).filter(c=>G[c]).map(c=>{const l=G[c],t=l.reduce((a,[n,x])=>a+x.p+x.a,0);return `<tr class="tgrp"><td><b>${CATL[c]}</b></td><td></td><td></td><td class="r"><b>${t}</b></td></tr>`+l.map(([n,c])=>c.z?`<tr class="hlrow" data-n="${esc(n)}" style="color:var(--mute)"><td>${esc(lbl(n))} <i>(labeled on the plans, none counted)</i></td><td class="r">0</td><td class="r"></td><td class="r"><b>0</b></td></tr>`:`<tr class="hlrow${n===hlName?' on':''}" data-n="${esc(n)}"><td>${esc(lbl(n))}</td><td class="r">${c.p}</td><td class="r">${c.a?'+'+c.a:''}</td><td class="r"><b>${c.p+c.a}</b></td></tr>`).join('')}).join('')}
+ return Object.keys(CATL).filter(c=>G[c]).map(c=>{const l=G[c],t=l.reduce((a,[n,x])=>a+x.p+x.a,0);return `<tr class="tgrp"><td><b>${CATL[c]}</b></td><td></td><td></td><td class="r"><b>${t}</b></td></tr>`+l.map(([n,c])=>c.z?`<tr class="hlrow" data-n="${esc(n)}" style="color:var(--mute)"><td>${esc(lbl(n))} <i>(labeled on the plans, none counted)</i></td><td class="r">0</td><td class="r"></td><td class="r"><b>0</b></td></tr>`:`<tr class="hlrow${hlSel.includes(n)?' on':''}" data-n="${esc(n)}"${hlSel.includes(n)?` style="box-shadow:inset 5px 0 0 ${hlCol(n)};--hc:${hlCol(n)}"`:''}><td>${esc(lbl(n))}</td><td class="r">${c.p}</td><td class="r">${c.a?'+'+c.a:''}</td><td class="r"><b>${c.p+c.a}</b></td></tr>`).join('')}).join('')}
 function unlHtml(){const u=ATD&&ATD.unlisted||[];if(!u.length)return'';return u.map(x=>`<div style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${esc(x.name)}</b> <span style="color:var(--mute)">p.${x.pages.join(', p.')}</span> · <b>${x.count}×</b><div>This symbol is drawn on the plans but the legend doesn't define it. It's counted under "Not in legend" and outlined on the plan. Check what it is before pricing.</div></div>`).join('')}
 function notesHtml(){if((!ATD||!ATD.notes||!ATD.notes.length)&&!unlHtml())return'<div style="color:var(--mute)">No notes found on the electrical sheets.</div>';if(!ATD.notes||!ATD.notes.length)return unlHtml();
  const f=ATD.notes.filter(x=>x.flag),rest=ATD.notes.length-f.length;const sheet=n=>{const r=store.get('pm:esheet:'+src.key);return 'p.'+n};
@@ -1466,13 +1466,13 @@ async function pathsOf(pg,key){
  if(pathC.has(key))return pathC.get(key);
  const ol=await pg.getOperatorList(),O=pdfjsLib.OPS,v=pg.getViewport({scale:1});
  const N={[O.moveTo]:2,[O.lineTo]:2,[O.curveTo]:6,[O.curveTo2]:4,[O.curveTo3]:4,[O.closePath]:0};
- let ctm=[1,0,0,1,0,0];const st=[],paths=[],CELL=10,grid=new Map();
+ let ctm=[1,0,0,1,0,0],lw=1;const st=[],lst=[],paths=[],CELL=10,grid=new Map();
  for(let i=0;i<ol.fnArray.length;i++){const f=ol.fnArray[i],a=ol.argsArray[i];
-  if(f===O.save)st.push(ctm);else if(f===O.restore)ctm=st.pop()||ctm;else if(f===O.transform)ctm=mulM(ctm,a);
+  if(f===O.save){st.push(ctm);lst.push(lw)}else if(f===O.restore){ctm=st.pop()||ctm;lw=lst.length?lst.pop():lw}else if(f===O.setLineWidth)lw=a[0];else if(f===O.transform)ctm=mulM(ctm,a);
   else if(f===O.paintFormXObjectBegin){st.push(ctm);if(a&&a[0])ctm=mulM(ctm,a[0])}else if(f===O.paintFormXObjectEnd)ctm=st.pop()||ctm;
   else if(f===O.constructPath){const ops=a[0],cs=a[1];let k=0;const M=mulM(v.transform,ctm),T=(x,y)=>[M[0]*x+M[2]*y+M[4],M[1]*x+M[3]*y+M[5]];
    // split the batch into subpaths (each moveTo or rectangle starts one), with page-space boxes
-   const sub=[];let cur=null;const pt=(x,y)=>{const t=T(x,y);cur.pts.push(t);if(t[0]<cur.x0)cur.x0=t[0];if(t[0]>cur.x1)cur.x1=t[0];if(t[1]<cur.y0)cur.y0=t[1];if(t[1]>cur.y1)cur.y1=t[1]};const nw=()=>{cur={ops:[],pts:[],x0:1e9,y0:1e9,x1:-1e9,y1:-1e9};sub.push(cur)};
+   const LW=lw*Math.hypot(M[0],M[1]);const sub=[];let cur=null;const pt=(x,y)=>{const t=T(x,y);cur.pts.push(t);if(t[0]<cur.x0)cur.x0=t[0];if(t[0]>cur.x1)cur.x1=t[0];if(t[1]<cur.y0)cur.y0=t[1];if(t[1]>cur.y1)cur.y1=t[1]};const nw=()=>{cur={ops:[],pts:[],x0:1e9,y0:1e9,x1:-1e9,y1:-1e9};sub.push(cur)};
    for(const op of ops){if(op===O.rectangle){nw();cur.ops.push(op);pt(cs[k],cs[k+1]);pt(cs[k]+cs[k+2],cs[k+1]);pt(cs[k]+cs[k+2],cs[k+1]+cs[k+3]);pt(cs[k],cs[k+1]+cs[k+3]);pt(cs[k],cs[k+1]);k+=4;cur=null;continue}
     if(op===O.moveTo||!cur)nw();cur.ops.push(op);const n=N[op]??0;for(let j=0;j<n;j+=2)pt(cs[k+j],cs[k+j+1]);k+=n}
    const sb=sub.filter(q=>q.x1>=q.x0);if(!sb.length)continue;
@@ -1486,7 +1486,7 @@ async function pathsOf(pg,key){
     groups=groups.map(g=>g.l)}
    for(const l of groups){const X0=Math.min(...l.map(q=>q.x0)),Y0=Math.min(...l.map(q=>q.y0)),X1=Math.max(...l.map(q=>q.x1)),Y1=Math.max(...l.map(q=>q.y1));
     if(X1-X0>300||Y1-Y0>300)continue;
-    const sg=l.length===sb.length?ops.join(','):l.map(q=>q.ops.join(',')).join(','),p={sig:sg,cls:sigCls(sg),x0:X0,y0:Y0,x1:X1,y1:Y1,cx:(X0+X1)/2,cy:(Y0+Y1)/2,w:X1-X0,h:Y1-Y0};if(X1-X0<=9&&Y1-Y0<=9)p.pts=l.map(q=>q.pts);paths.push(p)}
+    const sg=l.length===sb.length?ops.join(','):l.map(q=>q.ops.join(',')).join(','),p={sig:sg,cls:sigCls(sg),x0:X0,y0:Y0,x1:X1,y1:Y1,cx:(X0+X1)/2,cy:(Y0+Y1)/2,w:X1-X0,h:Y1-Y0,lw:LW};if(X1-X0<=9&&Y1-Y0<=9)p.pts=l.map(q=>q.pts);paths.push(p)}
   }}
  // a short line drawn as two touching pieces (common where a symbol's stem crosses a circle) is one line
  const mergeShort=(hz)=>{const L=paths.filter(p=>p.cls==='L1'&&(hz?p.h<.6&&p.w>0:p.w<.6&&p.h>0)&&Math.max(p.w,p.h)<20);
@@ -1622,7 +1622,7 @@ $('autoAdd').onclick=()=>{
 Object.defineProperty(window.__pm,"page",{get:()=>pageObj});Object.assign(window.__pm,{scanTakeoff,scanLegend,scanRaster,rasterFind,isScanPage,ocrScan,pageImgScale,unlistedCircles,unlistedSyms,fClassify,legTags,plainS,dedupeM,gfciFix,runsOf,ocrRect,pagePaths,pathsOf,matchExample,txtIndex,textOf,autoTakeoff,learnLegend,vecMatches,autoFrom,shapeMatches,pageRaster,autoList:()=>autoList(),pageText,get autoP(){return autoP}});
 $('autoNames').innerHTML=[...new Set(SYMS.map(s=>s.n).concat(Object.values(TAGN)))].map(n=>`<option value="${esc(n)}">`).join('');
 // ---------- automatic takeoff: learn symbols from the legend, count every electrical plan sheet ----------
-const AUTO_V=116;let ATD=null,atRun=null,atMsg='',ATD_exSkip=0;
+const AUTO_V=118;let ATD=null,atRun=null,atMsg='',ATD_exSkip=0,ATD_enlMap=null;
 const atKey=()=>'pmauto:'+src.key,atxKey=n=>'pmax:'+src.key+':'+n;
 const STOPW=new Set('general purpose wall mounted ceiling device unit or with on off the and for type of a new field configurable sliding'.split(' '));
 function nameToks(n,base){let t=String(n).toLowerCase();if(base)t=t.replace(/\(.*?\)/g,' ');t=t.replace(/[()\/,.]/g,' ').replace(/\b([34])\s*-\s*way\b/g,'$1way').replace(/quadr[au]plex/g,'quad').replace(/audio\s+visual/g,'horn strobe').replace(/notification\s+(device\s+)?visual/g,'strobe').replace(/\bdetection\b/g,'smoke detector');
@@ -1702,7 +1702,9 @@ async function planPages(legPages){const out=[];for(let n=1;n<=pdf.numPages;n++)
   if(T.ocr){if(legPages.includes(n))continue;const pl=T.filter(t=>/\bPLAN\b/i.test(t.s)&&!/KEY\s+PLAN/i.test(t.s));if(pl.length)out.push({n,titles:[],demo:T.some(t=>/DE[MWN]O?LITION|\bDEMO\b/i.test(t.s))});continue}let ti=T.filter(t=>t.s.length<90&&(/\bPLAN\b/i.test(t.s)||/\b(FLOOR|LEVEL|AREA|ROOF|MEZZANINE|BASEMENT)\b.*[-–:]\s*(ELECTRICAL|LIGHTING|POWER)\b/i.test(t.s))&&/ELECTRICAL|LIGHTING|POWER|SPECIAL SYSTEMS|MECHANICAL SERVICES|FIRE ALARM|SECURITY|SYSTEMS/i.test(t.s));
   // a drawing index lists sheet titles next to sheet numbers; those are not this page's title
   ti=ti.filter(t=>!T.some(u=>u!==t&&/^[A-Z]{1,2}[-.]?\d{1,3}([.-]\d{1,3})?$/.test(u.s.trim())&&Math.abs((u.y+u.h/2)-(t.y+t.h/2))<Math.max(3,t.h*.6)&&Math.abs(u.x-t.x)<320));if(new Set(ti.map(t=>t.s.trim())).size>4)ti=[];
-  if(ti.some(t=>!/DEMO|REMOVAL/i.test(t.s)))out.push({n,titles:ti})}return out}
+  if(ti.some(t=>!/DEMO|REMOVAL/i.test(t.s))){out.push({n,titles:ti});continue}
+  // enlarged plans (restrooms, rooms) on an electrical plans sheet, titled "… - NEW WORK" or "ENLARGED … PLAN"
+  if(!legPages.includes(n)&&T.some(t=>/^ELECTRICAL (ENLARGED )?PLANS?$/i.test(t.s.trim()))){const vt=T.filter(t=>t.s.length<90&&(/[-–]\s*(NEW WORK|DEMOLITION)\s*$/i.test(t.s.trim())||/\bENLARGED\b.*\bPLAN\b/i.test(t.s)));if(vt.some(t=>!/DEMO|REMOVAL/i.test(t.s)))out.push({n,titles:vt,enl:true})}}return out}
 let RUNL={};
 function txNear(T,u){const x0=u.x,y0=u.y,x1=u.x+u.w,y1=u.y+u.h;return [...new Set(T.filter(t=>t.x+t.w/2>x0-4&&t.x+t.w/2<x1+12&&t.y+t.h/2>y0-14&&t.y+t.h/2<y1+14&&/^[A-Z]{1,3}\d?$/.test(t.s.trim())&&!/^(LM|LV|C5)$/.test(t.s.trim())).map(t=>t.s.trim()))].sort().join('')}
 // Wide search: any small closed circle or square drawn 3+ times on the electrical sheets that nothing else accounts for.
@@ -2159,7 +2161,7 @@ async function legendWordFor(tag,legend){
    if(best){let w=best.s.split(/\s+-\s+|;|,|\(|\./)[0].trim();w=w.split(/\s+/).slice(0,6).join(' ');if(w.length>3)return w.charAt(0)+w.slice(1).toLowerCase()}}}
  return '';
 }
-async function autoTakeoff0(force){ATD_exSkip=0;
+async function autoTakeoff0(force){ATD_exSkip=0;ATD_enlMap=null;
  if(src.kind!=='pdf'||!pdf)return;const key=src.key;ocrOK=!!store.get('pmocrdoc:'+key);
  if(!force){const c=store.get(atKey()),lk=store.get('pmlegk:'+key);if(c&&c.v===AUTO_V&&Array.isArray(lk)){ATD=c;atStatus(atSummaryLine());atRefresh();return}}
  if(atRun)return atRun;
@@ -2186,7 +2188,8 @@ async function autoTakeoff0(force){ATD_exSkip=0;
      if(ok.length>=2){codes.push(...ok.sort());codesInf=1;console.log('AT inferred fixture tags',ok.join(','))}}}catch(e){console.warn(e)}}
   {const hs=[];for(const q of pp){if(!(q.titles||[]).some(t=>/LIGHTING/i.test(t.s)&&/PLAN/i.test(t.s)))continue;const T=await textOf(await pdf.getPage(q.n),key+':'+q.n);for(const t of T){if(t.ocr||t.s.trim()!=='S')continue;const u=T.find(u=>u!==t&&/^[A-Z0-9]{1,2}$/.test(u.s.trim())&&u.h<t.h*.95&&u.x>=t.x+t.w-1.5&&u.x<=t.x+t.w+t.h*.6&&u.y+u.h/2>t.y+t.h*.35&&u.y<t.y+t.h*1.2);if(u)hs.push(t.h)}}if(hs.length>=3){hs.sort((a,b)=>a-b);swH=hs[hs.length>>1]}}const sepKinds=(()=>{const ks=pp.map(q=>sheetKind(q.titles)).filter(Boolean);return ks.some(k=>k.has('lighting')&&!k.has('power'))&&ks.some(k=>!k.has('lighting'))})();const isLt0=ts=>ts&&ts.some(t=>/LIGHTING/i.test(t.s)&&/PLAN/i.test(t.s)),anyLt=pp.some(q=>isLt0(q.titles)),isLt=ts=>anyLt?isLt0(ts):true;let hm=0;
   if(codes.length){const cs=new Set(codes),hc={};for(const q of pp){if(!isLt(q.titles))continue;const T=await textOf(await pdf.getPage(q.n),key+':'+q.n);for(const t of T)if(!t.ocr&&cs.has(t.s.trim())){const k=Math.round(t.h*2)/2;hc[k]=(hc[k]||0)+1}}const e=Object.entries(hc).sort((a,b)=>b[1]-a[1])[0];if(e)hm=+e[0]}
-  for(const {n,titles,demo} of pp){if(await sheetInfo(n).then(i=>i.oneLine))continue;atStatus('Counting page '+n+'…');const pg=await pdf.getPage(n),P=await pathsOf(pg,key+':'+n),T=await textOf(pg,key+':'+n),tgt={...P,tg:txtIndex(T,P.CELL)};
+  const hasEnl=pp.some(q=>q.enl);if(hasEnl)console.log('AT enlarged plan pages',pp.filter(q=>q.enl).map(q=>q.n).join(','));
+  for(const {n,titles,demo,enl} of pp){if(await sheetInfo(n).then(i=>i.oneLine))continue;atStatus('Counting page '+n+'…');const pg=await pdf.getPage(n),P=await pathsOf(pg,key+':'+n),T=await textOf(pg,key+':'+n),tgt={...P,tg:txtIndex(T,P.CELL)};
    const ocrDoc=!!T.ocr,o0={noPrune:true,min:.85,scale:true,optTags:ocrDoc,noLone:true};let ks=[];
    for(const e of legend){await tick();if(key!==src.key)return;if(!e.E.length||e.E.length>24)continue;const m=matchExample(e.E,e.Et,tgt,o0);if(m&&m.parts>=3)for(const c of m.cand)if(c.sc>=.99)ks.push(c.k)}
    ks.sort((a,b)=>a-b);const km=ks.length>=5?ks[ks.length>>1]:1,kr=ocrDoc?[Math.min(.6,km*.75),Math.max(2.4,km*1.35)]:[.7,1.45];
@@ -2218,9 +2221,33 @@ async function autoTakeoff0(force){ATD_exSkip=0;
   let notes=[],wire=null;try{const np=[...new Set([...pp.map(q=>q.n),...legend.map(e=>e.page)])].sort((a,b)=>a-b);notes=await readNotes(np);const Ts=[];for(const n of [...new Set(legend.map(e=>e.page))].concat(np))Ts.push(await textOf(await pdf.getPage(n),key+':'+n));wire=wireSpec(Ts)}catch(e){console.warn(e)}
   const labels={};for(const e of legend)if(e.legend&&!labels[e.name])labels[e.name]=tidyLabel(e.legend);for(const c of codes)labels['Fixture type '+c]=c==='EM'?'EM – emergency battery version of the fixture tagged beside it (not a separate fixture)':c+(SCHED_DESC[c]?' – '+tidyLabel(SCHED_DESC[c]):' (fixture type)');
   try{const co=await readCallouts(key);for(const c of co){(pages[c.n]=pages[c.n]||[]).push(c.it);if(c.len){runs[c.n]=runs[c.n]||{};runs[c.n][c.run]=Math.round((runs[c.n][c.run]||0)+c.len);if(c.pts){const rp=(runPts[c.n]=runPts[c.n]||{});(rp[c.run]=rp[c.run]||[]).push(...c.pts)}}}}catch(e){console.warn(e)}
+  // enlarged plans redraw rooms that the floor plans already show: line each enlarged view up with its floor plan (room number labels, then the symbols themselves), and count those symbols on the enlarged plan only
+  if(hasEnl){try{const fl=pp.filter(q=>!q.enl&&pages[q.n]),VV=[];
+   const score=(E0,nF,s,tx,ty)=>{const tol=5;let sc=0;for(const [x,y] of E0){const X=tx+s*x,Y=ty+s*y;if(nF.some(p=>Math.abs(p[0]-X)<tol&&Math.abs(p[1]-Y)<tol))sc++}return sc};
+   for(const q of pp.filter(q=>q.enl&&pages[q.n])){const T=await textOf(await pdf.getPage(q.n),key+':'+q.n);const its=pages[q.n].filter(c=>!c.d);
+    const vts=q.titles.filter(vt=>!/DEMO|REMOVAL/i.test(vt.s)).map(vt=>{const near=T.filter(t=>t.y<=vt.y+1&&t.y>vt.y-vt.h*3&&t.x<vt.x+vt.w+40&&t.x+t.w>vt.x-40&&t.s.length<90);const txt=near.map(t=>t.s).join(' ');return{vt,rooms:[...new Set(txt.match(/\b\d{3}[A-Z]?\b/g)||[])],its:[]}});
+    for(const c of its){const cx=c.x+c.w/2,cy=c.y+c.h/2;let b=null,bd=1e9;for(const v of vts){const t=v.vt;if(t.y<cy)continue;const d=(t.y-cy)+.5*Math.max(0,Math.abs(t.x+t.w/2-cx)-t.w);if(d<bd){bd=d;b=v}}if(b)b.its.push(c)}
+    for(const v of vts){if(v.its.length<3||!v.rooms.length)continue;const E0=v.its.map(c=>[c.x+c.w/2,c.y+c.h/2]);const ecx=E0.reduce((a,p)=>a+p[0],0)/E0.length,ecy=E0.reduce((a,p)=>a+p[1],0)/E0.length,span=Math.max(...E0.map(p=>Math.hypot(p[0]-ecx,p[1]-ecy)));
+     const cand=[],bys=new Array(161).fill(0);let best=null;
+     for(const r of v.rooms){const e=T.filter(t=>t.s.trim()===r&&t.h<v.vt.h*.75).sort((a,b)=>Math.hypot(a.x-ecx,a.y-ecy)-Math.hypot(b.x-ecx,b.y-ecy))[0];if(!e||Math.hypot(e.x-ecx,e.y-ecy)>span*1.5)continue;const ex=e.x+e.w/2,ey=e.y+e.h/2;
+      for(const f of fl){const FT=await textOf(await pdf.getPage(f.n),key+':'+f.n);const F=pages[f.n].filter(c=>!c.d).map(c=>[c.x+c.w/2,c.y+c.h/2]);
+       for(const m of FT.filter(t=>t.s.trim()===r&&!inDemo({x:t.x,y:t.y,w:t.w,h:t.h},f.titles))){const fx=m.x+m.w/2,fy=m.y+m.h/2;
+        const nF=F.filter(p=>Math.hypot(p[0]-fx,p[1]-fy)<span*1.3+60);if(nF.length<2)continue;const cd={fn:f.n,ex,ey,fx,fy,nF};cand.push(cd);
+        for(let i=0;i<=160;i++){const s=.2+i*.005,sc=score(E0,nF,s,fx-s*ex,fy-s*ey);if(sc>bys[i])bys[i]=sc;if(!best||sc>best.sc)best={sc,s}}}}}
+     VV.push({q,v,E0,cand,best,bys})}}
+   // every enlarged plan in a set is drawn at the same scale against its floor plan: take it from the view that lines up best
+   let S=null;{const tot=new Array(161).fill(0);for(const x of VV)for(let i=0;i<=160;i++)tot[i]+=x.bys[i]/x.E0.length;let bi=-1;for(let i=0;i<=160;i++)if(bi<0||tot[i]>tot[bi])bi=i;if(bi>=0&&VV.some(x=>x.bys[bi]>=3))S=.2+bi*.005;console.log('AT enlarged plan scale '+(S==null?'none':S.toFixed(3)))}
+   for(const {q,v,E0,cand} of VV){if(S==null)break;let bb=null;
+    for(const cd of cand)for(let s=S-.015;s<=S+.0151;s+=.005)for(let dx=-40;dx<=40;dx+=2)for(let dy=-40;dy<=40;dy+=2){const tx=cd.fx-s*cd.ex+dx,ty=cd.fy-s*cd.ey+dy,sc=score(E0,cd.nF,s,tx,ty);if(!bb||sc>bb.sc||(sc===bb.sc&&Math.abs(dx)+Math.abs(dy)<bb.d))bb={sc,s,tx,ty,fn:cd.fn,d:Math.abs(dx)+Math.abs(dy)}}
+    if(!bb||bb.sc<Math.max(2,E0.length*.25)){console.log('AT enlarged view p'+q.n+' rooms '+v.rooms.join('/')+': no match on the floor plans'+(bb?' (best '+bb.sc+'/'+E0.length+')':''));continue}
+    const {s,tx,ty,fn}=bb,tol=Math.max(5,12*s),E=E0.map(([x,y])=>[tx+s*x,ty+s*y]),pd=6;
+    const B={x0:Math.min(...E.map(p=>p[0]))-pd,y0:Math.min(...E.map(p=>p[1]))-pd,x1:Math.max(...E.map(p=>p[0]))+pd,y1:Math.max(...E.map(p=>p[1]))+pd};const k0=pages[fn].length;
+    pages[fn]=pages[fn].filter(c=>{if(c.d)return true;const cx=c.x+c.w/2,cy=c.y+c.h/2;if(!(cx>B.x0&&cx<B.x1&&cy>B.y0&&cy<B.y1))return true;if(/^(Not in legend|Existing to remain)/.test(c.n))return false;return !E.some(([x,y])=>Math.hypot(x-cx,y-cy)<tol)});
+    console.log('AT enlarged view p'+q.n+' rooms '+v.rooms.join('/')+' -> floor p'+fn+' scale '+s.toFixed(3)+' matched '+bb.sc+'/'+E0.length+', dropped '+(k0-pages[fn].length));(ATD_enlMap=ATD_enlMap||[]).push({n:q.n,fn,B:[B.x0,B.y0,B.x1,B.y1].map(x=>Math.round(x))})}
+  }catch(e){console.warn(e)}}
   let home=false;if(!Object.values(pages).some(l=>l&&l.some(c=>!c.d))&&!legend.length){try{const h=await homeTakeoff(key);if(h){Object.assign(pages,h.pages);Object.assign(labels,h.labels);unlisted.push(...h.unlisted);home=true}}catch(e){console.warn(e)}}
   const planTags=new Set();try{for(const pg of pp){if(pg.demo)continue;const T=await textOf(await pdf.getPage(pg.n),key+':'+pg.n);for(const t of T){const v=t.s.trim().toUpperCase();if(/^[A-Z]{1,3}[0-9]{0,2}[A-Z]?$/.test(v))planTags.add(v)}}}catch(e){console.warn(e)}
-  ATD={v:AUTO_V,planTags:[...planTags],exSkip:ATD_exSkip,fixCodes:codesInf?[]:codes.slice(),at:Date.now(),legend:[...new Set(legend.map(e=>e.name))],pages,sched,runs,runPts,notes,wire,unlisted,labels,home};
+  ATD={v:AUTO_V,planTags:[...planTags],exSkip:ATD_exSkip,enlMap:ATD_enlMap,fixCodes:codesInf?[]:codes.slice(),at:Date.now(),legend:[...new Set(legend.map(e=>e.name))],pages,sched,runs,runPts,notes,wire,unlisted,labels,home};
   if(key===src.key){store.set(atKey(),ATD);for(const n of Object.keys(pages))store.set(atxKey(n),null)}
   atStatus(atSummaryLine());
  }catch(e){console.error(e);atStatus('The automatic count could not read this PDF.')}finally{atRun=null;atRefresh()}})();
@@ -2408,13 +2435,20 @@ function atSummaryLine(){if(!ATD)return'';const ps=Object.keys(ATD.pages);if(!ps
  if(ATD.scan){if(ATD.noLegend)return src.photo?'Photo opened. Hand-drawn marks on photos can\'t be counted automatically yet, so use the count tools on this sheet.':'Scanned sheets: no symbol legend found, so nothing was counted automatically. Use the count tools on these sheets.';return `Scanned sheets: counted ${n} devices from ${ATD.legend.length} larger legend symbols.`+(ATD.skipped&&ATD.skipped.length?` Too small to count reliably on this scan, please check by eye: ${ATD.skipped.join(', ')}.`:'')}
  return `Counted automatically: ${n} devices on ${ps.length===1?'page '+ps[0]:'pages '+ps.join(', ')}, using ${ATD.legend.length} legend symbols plus fixture tags. Demolition plans are skipped.`}
 function atRefresh(){atDraw();if($('toSheet').classList.contains('show'))toRender();if($('ntSheet').classList.contains('show')&&ATD)$('ntBody').innerHTML=notesHtml();coSummary&&0}
-function hlRings(){if(!hlName)return'';const r=[];for(const ly of ['pm:','pmt:'])for(const it of pageItems(pageNo,ly))if(devName(it)===hlName){const [x,y]=center(it);r.push(`<circle cx="${x}" cy="${y}" r="${Math.max(10,14/z)}" fill="#f97316" fill-opacity=".25" stroke="#f97316" stroke-width="${Math.max(2,3/z)}" style="pointer-events:none"/>`)}return r.join('')}
+function hlRings(){if(!hlAny())return'';const r=[];for(const ly of ['pm:','pmt:'])for(const it of pageItems(pageNo,ly))if(hlHas(devName(it))){const [x,y]=center(it),hc=hlCol(devName(it));r.push(`<circle cx="${x}" cy="${y}" r="${Math.max(10,14/z)}" fill="${hc}" fill-opacity=".25" stroke="${hc}" stroke-width="${Math.max(2,3/z)}" style="pointer-events:none"/>`)}return r.join('')}
 function atDraw(){
  const g=$('autoG');if(!g)return;if(mode!=='to'){g.innerHTML='';return}if(!ATD||!ATD.pages[pageNo]){g.innerHTML=hlRings()+hlRunSvg();return}
  const ex=new Set(store.get(atxKey(pageNo))||[]);const sw=Math.max(2,3/z);
- g.innerHTML=ATD.pages[pageNo].map((c,i)=>c.d?'':hlName&&c.n===hlName&&!ex.has(i)?`<rect data-ai="${i}" x="${c.x-3}" y="${c.y-3}" width="${c.w+6}" height="${c.h+6}" fill="#f97316" fill-opacity=".35" stroke="#f97316" stroke-width="${sw}"/>`:hlName&&!ex.has(i)?`<rect data-ai="${i}" x="${c.x-1}" y="${c.y-1}" width="${c.w+2}" height="${c.h+2}" fill="#16a34a" fill-opacity=".05" stroke="#16a34a" stroke-opacity=".35" stroke-width=".6"/>`:ex.has(i)?`<g data-ai="${i}"><rect x="${c.x-1}" y="${c.y-1}" width="${c.w+2}" height="${c.h+2}" fill="#d62828" fill-opacity=".12" stroke="#d62828" stroke-width=".8"/><path d="M${c.x-1} ${c.y-1}L${c.x+c.w+1} ${c.y+c.h+1}M${c.x+c.w+1} ${c.y-1}L${c.x-1} ${c.y+c.h+1}" stroke="#d62828" stroke-width=".8"/></g>`:`<rect data-ai="${i}" x="${c.x-1}" y="${c.y-1}" width="${c.w+2}" height="${c.h+2}" fill="#16a34a" fill-opacity=".14" stroke="#16a34a" stroke-width=".8"/>`).join('')+hlRings()+hlRunSvg();
+ g.innerHTML=ATD.pages[pageNo].map((c,i)=>c.d?'':hlHas(c.n)&&!ex.has(i)?`<rect data-ai="${i}" x="${c.x-3}" y="${c.y-3}" width="${c.w+6}" height="${c.h+6}" fill="${hlCol(c.n)}" fill-opacity=".35" stroke="${hlCol(c.n)}" stroke-width="${sw}"/>`:hlAny()&&!ex.has(i)?`<rect data-ai="${i}" x="${c.x-1}" y="${c.y-1}" width="${c.w+2}" height="${c.h+2}" fill="#16a34a" fill-opacity=".05" stroke="#16a34a" stroke-opacity=".35" stroke-width=".6"/>`:ex.has(i)?`<g data-ai="${i}"><rect x="${c.x-1}" y="${c.y-1}" width="${c.w+2}" height="${c.h+2}" fill="#d62828" fill-opacity=".12" stroke="#d62828" stroke-width=".8"/><path d="M${c.x-1} ${c.y-1}L${c.x+c.w+1} ${c.y+c.h+1}M${c.x+c.w+1} ${c.y-1}L${c.x-1} ${c.y+c.h+1}" stroke="#d62828" stroke-width=".8"/></g>`:`<rect data-ai="${i}" x="${c.x-1}" y="${c.y-1}" width="${c.w+2}" height="${c.h+2}" fill="#16a34a" fill-opacity=".14" stroke="#16a34a" stroke-width=".8"/>`).join('')+hlRings()+hlRunSvg();
 }
-let hlName=null,hlLock=false;
+let hlName=null,hlLock=false,hlSel=[];
+// several takeoff rows can be highlighted at once, each in its own color; hovering previews one more
+const HLC=['#f97316','#2563eb','#9333ea','#0d9488','#db2777','#ca8a04','#dc2626','#4f46e5'];
+function hlCol(n){const i=hlSel.indexOf(n);return i>=0?HLC[i%HLC.length]:(hlSel.length?'#475569':'#f97316')}
+function hlHas(n){return n!=null&&(n===hlName||hlSel.includes(n))}
+function hlAny(){return !!hlName||hlSel.length>0}
+function hlClear(){hlName=null;hlLock=false;hlSel=[];hlRowsUpd();atDraw()}
+function hlRowsUpd(){document.querySelectorAll('#toDev tr.hlrow').forEach(r=>{const on=hlSel.includes(r.dataset.n);r.classList.toggle('on',on);r.style.boxShadow=on?'inset 5px 0 0 '+hlCol(r.dataset.n):'';r.style.setProperty('--hc',on?hlCol(r.dataset.n):'')})}
 let hlRunK=null,hlRunLock=false,runFrom={};
 // which line work a Runs row stands for: auto-traced lines (feeders, branch circuits) or runs drawn with the Run tool
 function runSrc(k){if(runFrom[k])return{autos:runFrom[k]};if(/THHN|branch circuits/i.test(k)&&!/^Auto: /.test(k))return{auto:'Branch circuit'};if(/^Auto: /.test(k))return{auto:k.slice(6)};return{tag:k}}
@@ -2425,7 +2459,7 @@ function runPolys(k,n){const s=runSrc(k),out=[];
 function runPages(k){const out=[];if(src.kind==='pdf')for(let p=1;p<=pdf.numPages;p++)if(runPolys(k,p).length)out.push(p);return out}
 function hlRunSvg(){if(!hlRunK)return'';const sw=Math.max(3,5/z);return runPolys(hlRunK,pageNo).map(P=>`<path d="M${P.map(q=>q[0]+' '+q[1]).join('L')}" fill="none" stroke="#f97316" stroke-opacity=".75" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" style="pointer-events:none"/>`).join('')}
 function hlRunRows(){for(const r of document.querySelectorAll('#toRuns tr.hlrun,#toFit tr.hlrun'))r.classList.toggle('on',r.dataset.r===hlRunK)}
-function setHlRun(k,lock){hlRunK=k;hlRunLock=!!(k&&lock);if(k&&hlName)setHl(null,false);hlRunRows();atDraw()}
+function setHlRun(k,lock){hlRunK=k;hlRunLock=!!(k&&lock);if(k&&lock&&hlAny())hlClear();hlRunRows();atDraw()}
 function hlRunFocus(){hlFocus()}
 function hlRunInit(){for(const id of ['toRuns','toFit'])hlRunInit1($(id))}
 function hlRunInit1(t){if(!t)return;
@@ -2439,21 +2473,22 @@ function hlRunInit1(t){if(!t)return;
   hlRunFocus();toast(`${k} highlighted in orange`+(pg.length>1?`. Also on page ${pg.filter(p=>p!==pageNo).join(', ')}.`:'.')+' Tap the row again to turn it off.',4500)});
 }
 function hlPages(n){const out=[];if(ATD)for(const [p,l] of Object.entries(ATD.pages)){const ex=new Set(store.get(atxKey(+p))||[]);if(l.some((c,i)=>c.n===n&&!c.d&&!ex.has(i)))out.push(+p)}if(src.kind==='pdf')for(let p=1;p<=pdf.numPages;p++)if(!out.includes(p)&&['pm:','pmt:'].some(ly=>pageItems(p,ly).some(it=>devName(it)===n)))out.push(p);return out.sort((a,b)=>a-b)}
-function hlFocus(){if(!hlName&&!hlRunK)return;const b=[];if(hlRunK)b.push(...runPolys(hlRunK,pageNo).flat());else if(ATD&&ATD.pages[pageNo]){const ex=new Set(store.get(atxKey(pageNo))||[]);ATD.pages[pageNo].forEach((c,i)=>{if(c.n===hlName&&!c.d&&!ex.has(i))b.push([c.x,c.y],[c.x+c.w,c.y+c.h])})}
- if(hlName)for(const ly of ['pm:','pmt:'])for(const it of pageItems(pageNo,ly))if(devName(it)===hlName){const [x,y]=center(it);b.push([x-8,y-8],[x+8,y+8])}
+function hlFocus(){if(!hlAny()&&!hlRunK)return;const b=[];if(hlRunK)b.push(...runPolys(hlRunK,pageNo).flat());else if(ATD&&ATD.pages[pageNo]){const ex=new Set(store.get(atxKey(pageNo))||[]);ATD.pages[pageNo].forEach((c,i)=>{if(hlHas(c.n)&&!c.d&&!ex.has(i))b.push([c.x,c.y],[c.x+c.w,c.y+c.h])})}
+ if(hlAny())for(const ly of ['pm:','pmt:'])for(const it of pageItems(pageNo,ly))if(hlHas(devName(it))){const [x,y]=center(it);b.push([x-8,y-8],[x+8,y+8])}
  if(!b.length)return;const r=vp.getBoundingClientRect();let vw=r.width;const ts=$('toSheet');if(ts&&ts.classList.contains('show')){const q=ts.getBoundingClientRect();if(q.left>r.left+200&&q.left<r.right)vw=q.left-r.left}
  const x0=Math.min(...b.map(p=>p[0])),x1=Math.max(...b.map(p=>p[0])),y0=Math.min(...b.map(p=>p[1])),y1=Math.max(...b.map(p=>p[1]));const pad=40;
  z=Math.max(.05,Math.min(4,(vw-pad*2)/Math.max(60,x1-x0),(r.height-pad*2)/Math.max(60,y1-y0)));tx=vw/2-(x0+x1)/2*z;ty=r.height/2-(y0+y1)/2*z;applyView();atDraw()}
-function setHl(n,lock){hlName=n;hlLock=!!lock;if(n&&hlRunK){hlRunK=null;hlRunLock=false;hlRunRows()}document.querySelectorAll('#toDev tr.hlrow').forEach(r=>r.classList.toggle('on',r.dataset.n===n));atDraw()}
+function setHl(n,lock){hlName=n;if(n&&hlRunK){hlRunK=null;hlRunLock=false;hlRunRows()}hlRowsUpd();atDraw()}
 function hlInit(){const t=$('toDev');
- t.addEventListener('mouseover',e=>{if(hlLock)return;const r=e.target.closest('tr.hlrow');if(r&&r.dataset.n!==hlName)setHl(r.dataset.n,false)});
- t.addEventListener('mouseleave',()=>{if(!hlLock&&hlName)setHl(null,false)});
- t.addEventListener('click',e=>{const r=e.target.closest('tr.hlrow');if(!r)return;const n=r.dataset.n;
-  if(hlLock&&hlName===n){setHl(null,false);toast('Highlight off.');return}
-  setHl(n,true);const pg=hlPages(n);
-  if(!pg.length){toast('None of these are on the plans yet.');return}
-  if(!pg.includes(pageNo)&&src.kind==='pdf'){gotoPage(pg[0]).then(()=>hlFocus());toast(`Showing ${lbl(n)} on page ${pg[0]}`+(pg.length>1?`. Also on page ${pg.slice(1).join(', ')}.`:'.'),4500);return}
-  hlFocus();toast(`${lbl(n)} highlighted in orange`+(pg.length>1?`. Also on page ${pg.filter(p=>p!==pageNo).join(', ')}.`:'.')+' Tap the row again to turn it off.',4500)});
+ t.addEventListener('mouseover',e=>{const r=e.target.closest('tr.hlrow');const n=r&&!hlSel.includes(r.dataset.n)?r.dataset.n:null;if(n!==hlName)setHl(n,false)});
+ t.addEventListener('mouseleave',()=>{if(hlName)setHl(null,false)});
+ t.addEventListener('click',e=>{const r=e.target.closest('tr.hlrow');if(!r)return;const n=r.dataset.n;hlName=null;
+  if(hlSel.includes(n)){hlSel=hlSel.filter(x=>x!==n);hlRowsUpd();atDraw();toast(hlSel.length?`${lbl(n)} highlight off. ${hlSel.length} still highlighted.`:'Highlight off.');return}
+  if(hlRunK){hlRunK=null;hlRunLock=false;hlRunRows()}
+  hlSel.push(n);hlRowsUpd();const pg=hlPages(n),more=hlSel.length>1?` (${hlSel.length} highlighted, each in its own color)`:'';
+  if(!pg.length){atDraw();toast('None of these are on the plans yet.');return}
+  if(!pg.includes(pageNo)&&src.kind==='pdf'){gotoPage(pg[0]).then(()=>hlFocus());toast(`Showing ${lbl(n)} on page ${pg[0]}`+(pg.length>1?`. Also on page ${pg.slice(1).join(', ')}.`:'.')+more,4500);return}
+  hlFocus();toast(`${lbl(n)} highlighted`+more+(pg.length>1?`. Also on page ${pg.filter(p=>p!==pageNo).join(', ')}.`:'.')+' Tap more rows to add them, or tap a row again to turn it off.',5000)});
 }
 function atToggle(i){const k=atxKey(pageNo),ex=new Set(store.get(k)||[]);if(ex.has(i))ex.delete(i);else ex.add(i);store.set(k,[...ex]);atDraw();const c=ATD.pages[pageNo][i];toast(ex.has(i)?'Left out of the count: '+c.n+'. Tap again to put it back.':'Counted again: '+c.n)}
 function atCounts(pages){const m={};if(!ATD)return m;for(const n of pages){const l=ATD.pages[n];if(!l)continue;const ex=new Set(store.get(atxKey(n))||[]);l.forEach((c,i)=>{if(!c.d&&!ex.has(i))m[c.n]=(m[c.n]||0)+1})}return m}
