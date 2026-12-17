@@ -183,7 +183,7 @@ body[data-role=crew] .main,body[data-role=office] .main{grid-template-columns:1f
 body[data-role=crew] #coBtn,body[data-role=crew] #exportBtn,body[data-role=crew] #printBtn,body[data-role=crew] #undo,body[data-role=crew] #redo,body[data-role=crew] .co,body[data-role=office] #undo,body[data-role=office] #redo{display:none}
 .rolesel{height:40px;border:1px dashed var(--mute);border-radius:8px;background:var(--panel2);padding:0 8px;font-size:14px}
 #printArea{display:none}
-#toDev tr.hlrow{cursor:pointer}#toDev tr.hlrow:hover td{background:rgba(249,115,22,.12)}#toDev tr.hlrow.on td{background:rgba(249,115,22,.28)}#toRuns tr.hlrun{cursor:pointer}#toRuns tr.hlrun:hover td{background:rgba(249,115,22,.12)}#toRuns tr.hlrun.on td{background:rgba(249,115,22,.28)}
+#toDev tr.hlrow{cursor:pointer}#toDev tr.hlrow:hover td{background:rgba(249,115,22,.12)}#toDev tr.hlrow.on td{background:rgba(249,115,22,.28)}#toRuns tr.hlrun,#toFit tr.hlrun{cursor:pointer}#toRuns tr.hlrun:hover td,#toFit tr.hlrun:hover td{background:rgba(249,115,22,.12)}#toRuns tr.hlrun.on td,#toFit tr.hlrun.on td{background:rgba(249,115,22,.28)}
 .empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:var(--bg,#f3f4f6);z-index:5;padding:20px}.empty>div{max-width:420px;text-align:center;background:var(--panel,#fff);border:2px dashed var(--line,#ccc);border-radius:16px;padding:32px 24px}.empty h3{margin:12px 0 6px;font-size:22px}.empty p{margin:0 0 18px;color:var(--mute);font-size:15px}.empty .btn{font-size:17px;height:52px;padding:0 26px;background:#d62828;color:#fff;border-color:#d62828}.empty svg{width:56px;height:56px;color:var(--mute)}
 @media print{@page{size:letter;margin:0}html,body{height:auto!important;overflow:visible!important;background:#fff!important}
  .app,.cosheet,.toast,.modal,.loading,.ghost{display:none!important}
@@ -301,6 +301,7 @@ claude-header{--claude-height:40px}
   <table class="totbl" id="toDev"></table>
   <h4>Runs</h4>
   <table class="totbl" id="toRuns"></table>
+  <table class="totbl" id="toFit"></table>
   <h4>Schedules read</h4>
   <table class="totbl" id="toSched"></table>
   <p style="font-size:12.5px;color:var(--mute);margin:0">On plans: counted automatically from the legend, plus anything you count by hand. Added: symbols placed on the plans in Markup mode for change orders. Green boxes on the plan show what was counted; tap one to leave it out. Count by hand by tapping symbols onto the plan in Takeoff mode. Measure with the Run tool. Takeoff marks stay separate from change order markups and never print on a change order.</p>
@@ -1198,18 +1199,18 @@ let toScope='all';
 const toPages=()=>toScope==='page'||src.kind!=='pdf'?[src.kind==='pdf'?pageNo:1]:Array.from({length:pdf.numPages},(_,i)=>i+1);
 function devName(it){if(it.t==='auto')return it.name||'Unnamed';if(it.t==='sym')return(SYM[it.k]?.n||it.k)+(it.tag?' ('+it.tag+')':'');if(it.t==='shape')return(SYM[it.sk]?.n||(it.k==='ellipse'?'Circle':'Rectangle'))+(it.tag?' ('+it.tag+')':'');return null}
 function toGather(){
- flushSave();const dev={},runs={},noScale=[],pgs=toPages(),autoR=new Set();const add=(n,k,v)=>{(dev[n]=dev[n]||{p:0,a:0})[k]+=v};
+ flushSave();const dev={},runs={},noScale=[],pgs=toPages(),autoR=new Set(),fitSrc={};const fs2=(k,polys,u)=>{(fitSrc[k]=fitSrc[k]||[]).push(...polys.map(P=>({P,u})))};const add=(n,k,v)=>{(dev[n]=dev[n]||{p:0,a:0})[k]+=v};
  for(const [n,c] of Object.entries(atCounts(pgs)))add(n,'p',c);
  for(const n of pgs){const its=pageItems(n,'pmt:');const sc=scaleFor(n);
   for(const it of its){const d=devName(it);if(d){add(d,'p',1);continue}
-   if(it.t==='run'){if(!sc||!sc.u){if(!noScale.includes(n))noScale.push(n);continue}const k=it.tag||'Untyped run',sp=scaleAt(n,it.pts[0][0],it.pts[0][1])||sc;runs[k]=(runs[k]||0)+runLenU(it.pts)/sp.u}}
+   if(it.t==='run'){if(!sc||!sc.u){if(!noScale.includes(n))noScale.push(n);continue}const k=it.tag||'Untyped run',sp=scaleAt(n,it.pts[0][0],it.pts[0][1])||sc;runs[k]=(runs[k]||0)+runLenU(it.pts)/sp.u;fs2(k,[it.pts],sp.u)}}
   for(const it of pageItems(n,'pm:')){const d=devName(it);if(d)add(d,'a',1)}
-  if(ATD&&ATD.runs&&ATD.runs[n]){if(!sc||!sc.u){if(!noScale.includes(n))noScale.push(n)}else for(const [k,v] of Object.entries(ATD.runs[n])){const kk='Auto: '+k;runs[kk]=(runs[kk]||0)+v/sc.u;autoR.add(kk)}}}
+  if(ATD&&ATD.runs&&ATD.runs[n]){if(!sc||!sc.u){if(!noScale.includes(n))noScale.push(n)}else for(const [k,v] of Object.entries(ATD.runs[n])){const kk='Auto: '+k;runs[kk]=(runs[kk]||0)+v/sc.u;autoR.add(kk);if(ATD.runPts&&ATD.runPts[n]&&ATD.runPts[n][k]&&/^Feeder /.test(k))fs2(kk,ATD.runPts[n][k],sc.u)}}}
  // a feeder callout carries several materials: split it into each wire size (footage x conductor count) and the conduit
  runFrom={};for(const kk of Object.keys(runs)){const m=kk.match(/^Auto: Feeder (.+?) in (.+)$/);if(!m)continue;const f=runs[kk],w=m[1],cd=m[2];const parts=[...w.matchAll(/\((\d+)\)\s*#?\s*([\d\/]+)\s*(KCMIL|MCM)?\s*(GROUND|GND|NEUTRAL|EGC)?/gi)];if(!parts.length)continue;
   const add2=(nm,v)=>{runs[nm]=(runs[nm]||0)+v;autoR.add(nm);(runFrom[nm]=runFrom[nm]||[]).push(kk.slice(6))};
   for(const q of parts){const n=+q[1],sz=q[2],kc=q[3]||(/^\d+$/.test(sz)&&+sz>=250),gr=q[4]?' '+q[4].toLowerCase().replace('gnd','ground'):'';add2(`Wire: ${kc?sz+' kcmil':'#'+sz}${gr}`+(n>1?` (${n} per run)`:''),f*n)}
-  add2('Conduit: '+cd.replace(/\s*conduit$/i,'').replace(/^(\S+) underground (.+)$/,'$1 $2 (underground)')+' conduit',f);
+  {const cn='Conduit: '+cd.replace(/\s*conduit$/i,'').replace(/^(\S+) underground (.+)$/,'$1 $2 (underground)')+' conduit';add2(cn,f);if(fitSrc[kk])(fitSrc[cn]=fitSrc[cn]||[]).push(...fitSrc[kk])}
   delete runs[kk];autoR.delete(kk)}
  // every legend symbol gets a line, even when none were found, so nothing in the legend is silently left out
  if(ATD&&Array.isArray(ATD.legend)){const nz=x=>String(x).toLowerCase().replace(/[^a-z0-9]/g,'');const have=Object.keys(dev).map(k=>nz(k)+'|'+nz(lbl(k)));
@@ -1220,7 +1221,10 @@ function toGather(){
   const wl={};wl[ph.size]=(wl[ph.size]||0)+ph.n;wl[gr.size]=(wl[gr.size]||0)+gr.n;for(const [sz,k] of Object.entries(wl)){const kk=`${sz} THHN copper building wire, stranded${note}`;runs[kk]=bc*k;autoR.add(kk)}
   const kc='Conduit or MC for branch circuits (type and size per specs)';runs[kc]=bc;autoR.add(kc)}
  const route=Math.max(1,+$('toRoute').value||1);store.set('pm:toroute',route);
- return{route,autoR,dev:Object.entries(dev).sort((a,b)=>{const k=n=>/^Fixture type /.test(n)?'\u0000'+n.slice(13):n;return k(a[0]).localeCompare(k(b[0]),'en',{numeric:true,sensitivity:'base'})}),runs:Object.entries(runs).sort((a,b)=>a[0].localeCompare(b[0])),noScale,waste};
+ const fit=[];for(const [n,f] of Object.entries(runs)){if(!isConduit(n))continue;const src=(fitSrc[n]||[]).filter(r=>polyLen(r.P)/r.u>=1);const wft=f*(1+waste/100)*(autoR.has(n)?route:1);
+  let b90=0,cp=0;for(const r of src){const b=bendCount(r.P,r.u);b90+=b;cp+=Math.max(0,Math.ceil(polyLen(r.P)/r.u/10)-1)+b}
+  fit.push([n,Math.ceil(wft/10),b90,cp,src.length])}
+ return{fit,route,autoR,dev:Object.entries(dev).sort((a,b)=>{const k=n=>/^Fixture type /.test(n)?'\u0000'+n.slice(13):n;return k(a[0]).localeCompare(k(b[0]),'en',{numeric:true,sensitivity:'base'})}),runs:Object.entries(runs).sort((a,b)=>a[0].localeCompare(b[0])),noScale,waste};
 }
 const CATL={equip:'Equipment, feeders and boxes (read from the callouts)',lighting:'Lighting fixtures',controls:'Switches and lighting controls',power:'Receptacles and power',fire:'Fire alarm',security:'Security and access',unlisted:'Not in legend (review)'};
 function devGroups(dev){const G={};for(const d of dev){const c=/^Fixture type/.test(d[0])?'lighting':/^Not in legend/.test(d[0])?'unlisted':catOf(d[0]);(G[c]=G[c]||[]).push(d)}
@@ -1261,7 +1265,7 @@ function toRender(){
  $('toWarn').innerHTML=g.noScale.length?`<div class="towarn">Runs on page ${g.noScale.join(', ')} have no scale, so they are left out. Open the page and set its scale.</div>`:'';
  const sum=k=>g.dev.filter(d=>!/^(Not in legend|From notes:|Fixture type EM$)/.test(d[0])).reduce((a,b)=>a+b[1][k],0);
  $('toDev').innerHTML=g.dev.length?`<tr><th>Device</th><th class="r">On plans</th><th class="r">Added</th><th class="r">Total</th></tr>`+devGroups(g.dev)+`<tr class="sum"><td>Total devices <span style="font-weight:400;color:var(--mute)">(not counting Not in legend, EM tags or callout items)</span></td><td class="r">${sum('p')}</td><td class="r">${sum('a')?'+'+sum('a'):''}</td><td class="r">${sum('p')+sum('a')}</td></tr>`+annos(g.dev).map(a=>`<tr><td colspan="4" style="color:var(--mute);font-size:12.5px">Note: ${esc(a.t)}</td></tr>`).join('')+(()=>{const b=boxTotal(g.dev);return b.p+b.a?`<tr class="sum"><td>Device boxes <span style="font-weight:400;color:var(--mute)">(one per device; recessed, lay-in and strip fixtures and equipment left out; switches side by side are counted as separate boxes)</span></td><td class="r">${b.p}</td><td class="r">${b.a?'+'+b.a:''}</td><td class="r">${b.p+b.a}</td></tr>`+boxRows(g.dev).map(([k,p,a])=>`<tr><td style="padding-left:22px">${esc(k)}</td><td class="r">${p}</td><td class="r">${a?'+'+a:''}</td><td class="r">${p+a}</td></tr>`).join(''):''})():`<tr><td style="color:var(--mute)">${src.kind==='pdf'?(atRun?'Counting…':'No devices found yet.'):'Open the plan PDF and every device on the electrical sheets is counted automatically.'}</td></tr>`;
- $('toSched').innerHTML=schedHtml();if($('ntSheet').classList.contains('show'))$('ntBody').innerHTML=notesHtml();$('toRuns').innerHTML=g.runs.length?`<tr><th>Run type</th><th class="r">Measured</th><th class="r">With ${g.waste}%</th></tr>`+g.runs.map(([n,f])=>`<tr class="hlrun${n===hlRunK?' on':''}" data-r="${esc(n)}"><td>${esc(n)}</td><td class="r">${Math.round(f)} ft</td><td class="r">${Math.ceil(f*wf*(g.autoR.has(n)?g.route:1))} ft</td></tr>`).join(''):'<tr><td style="color:var(--mute)">No runs measured yet.</td></tr>';
+ $('toSched').innerHTML=schedHtml();if($('ntSheet').classList.contains('show'))$('ntBody').innerHTML=notesHtml();$('toFit').innerHTML=g.fit.length?`<tr><th>Conduit fittings</th><th class="r">10 ft sticks</th><th class="r">90s</th><th class="r">Couplings</th></tr>`+g.fit.map(([n,st,b,c])=>`<tr class="hlrun${n===hlRunK?' on':''}" data-r="${esc(n)}"><td>${esc(n.replace(/^Conduit: /,''))}</td><td class="r">${st}</td><td class="r">${b}</td><td class="r">${c}</td></tr>`).join('')+`<tr><td colspan="4" style="font-size:12px;color:var(--mute)">Sticks include waste. 90s are counted from bends in the traced or drawn lines. Couplings: one at every stick joint and one at each 90.</td></tr>`:'';$('toRuns').innerHTML=g.runs.length?`<tr><th>Run type</th><th class="r">Measured</th><th class="r">With ${g.waste}%</th></tr>`+g.runs.map(([n,f])=>`<tr class="hlrun${n===hlRunK?' on':''}" data-r="${esc(n)}"><td>${esc(n)}</td><td class="r">${Math.round(f)} ft</td><td class="r">${Math.ceil(f*wf*(g.autoR.has(n)?g.route:1))} ft</td></tr>`).join(''):'<tr><td style="color:var(--mute)">No runs measured yet.</td></tr>';
 }
 $('toBtn').onclick=()=>{$('toAuto').textContent=src.kind!=='pdf'?'Open a plan PDF and the count runs automatically.':atMsg;if(src.kind==='pdf'&&!ATD&&!atRun)autoTakeoff(false);$('toWaste').value=store.get('pm:towaste')??10;$('toRoute').value=store.get('pm:toroute')??1;toRender();$('toSheet').classList.add('show')};
 $('toClose').onclick=()=>$('toSheet').classList.remove('show');
@@ -1279,7 +1283,7 @@ async function saveBlob(name,blob){
 const jobName=()=>(src.kind==='pdf'?src.name.replace(/\.pdf$/i,''):'Sample E-101');
 $('toCsv').onclick=()=>{
  const g=toGather(),wf=1+g.waste/100,q=v=>'"'+String(v).replace(/"/g,'""')+'"';
- const rows=[['Section','Item','On plans / measured','Added / with '+g.waste+'% waste','Total','Unit']].concat(g.dev.map(([n,c])=>['Devices',lbl(n),c.p,c.a,c.p+c.a,'ea'])).concat((()=>{const b=boxTotal(g.dev);return b.p+b.a?[['Boxes','Device boxes (total)',b.p,b.a,b.p+b.a,'ea']].concat(boxRows(g.dev).map(([k,p,a])=>['Boxes',k,p,a,p+a,'ea'])):[]})()).concat(g.runs.map(([n,f])=>['Runs',n,Math.round(f),Math.ceil(f*wf),Math.ceil(f*wf),'ft']));
+ const rows=[['Section','Item','On plans / measured','Added / with '+g.waste+'% waste','Total','Unit']].concat(g.dev.map(([n,c])=>['Devices',lbl(n),c.p,c.a,c.p+c.a,'ea'])).concat((()=>{const b=boxTotal(g.dev);return b.p+b.a?[['Boxes','Device boxes (total)',b.p,b.a,b.p+b.a,'ea']].concat(boxRows(g.dev).map(([k,p,a])=>['Boxes',k,p,a,p+a,'ea'])):[]})()).concat(g.runs.map(([n,f])=>['Runs',n,Math.round(f),Math.ceil(f*wf*(g.autoR.has(n)?g.route:1)),Math.ceil(f*wf*(g.autoR.has(n)?g.route:1)),'ft'])).concat(g.fit.flatMap(([n,st,b,c])=>{n=n.replace(/^Conduit: /,'');return[['Conduit fittings',n+' – 10 ft sticks','','',st,'ea'],['Conduit fittings',n+' – 90s','','',b,'ea'],['Conduit fittings',n+' – couplings','','',c,'ea']]}));
  saveBlob(('Takeoff_'+jobName()).replace(/[^\w.-]+/g,'-')+'.csv',new Blob([rows.map(r=>r.map(q).join(',')).join('\r\n')],{type:'text/csv'}));
 };
 
@@ -1298,6 +1302,7 @@ $('toXlsx').onclick=async()=>{
   const lines=[];for(const [n,c] of g.dev){const fx=/^Fixture type /.test(n),cat=/^Not in legend/.test(n)?'Unidentified':XCAT[fx?'lighting':catOf(n)]||'Devices';if(c.p)lines.push([cat,lbl(n),c.p,'EA',fx?'Lighting Fixtures: '+n.slice(13):'','Original']);if(c.a)lines.push([cat,lbl(n),c.a,'EA',fx?'Lighting Fixtures: '+n.slice(13):'','Added (markup)'])}
   for(const [cat,n,q] of roughIns(g.dev))lines.push([cat,n,q,'EA','','Original']);
   for(const [n,f] of g.runs)lines.push(['Wire / Conduit',n+' (with '+g.waste+'% waste)',Math.ceil(f*wf*(g.autoR.has(n)?g.route:1)),'FT','','Original']);
+  for(const [n0,st,b,c] of g.fit){const n=n0.replace(/^Conduit: /,'');lines.push(['Conduit fittings',n+' – 10 ft sticks',st,'EA','','Original']);if(b)lines.push(['Conduit fittings',n+' – 90s',b,'EA','','Original']);if(c)lines.push(['Conduit fittings',n+' – couplings',c,'EA','','Original'])}
   lines.forEach((l,i)=>{const r=i+2,row=T.getRow(r);row.getCell(1).value=i+1;row.getCell(2).value=l[0];row.getCell(3).value=l[1];row.getCell(4).value=null;row.getCell(5).value=null;row.getCell(6).value=l[2];row.getCell(7).value=l[3];row.getCell(8).value=null;row.getCell(10).value=null;row.getCell(12).value=null;row.getCell(13).value=l[4]||null;row.getCell(14).value=l[5];
    row.getCell(9).value={formula:`IF(O${r}=1,F${r}*H${r},0)`};row.getCell(11).value={formula:`IF(O${r}=1,F${r}*J${r},0)`};row.getCell(15).value={formula:`IF(OR(F${r}="",N${r}="Deleted (markup)"),0,1)`}});
   const AN=annos(g.dev),fx=g.dev.filter(([n])=>/^Fixture type /.test(n));fx.forEach(([n,c],i)=>{const row=L.getRow(i+2);row.getCell(1).value=n.slice(13);{const d=lbl(n);if(d!==n)row.getCell(2).value=d.replace(/^\S+\s–\s/,'')}row.getCell(9).value=c.p+c.a;row.getCell(11).value=c.a?'Added (markup)':'Original';row.getCell(12).value='High';row.getCell(13).value='Counted from plan tags'});
@@ -1312,6 +1317,7 @@ function toPrintHtml(){
  return `<div class="pp"><img class="pplogo" src="${LOGO_WM}" alt="J and B Electrical Services"><h1>Electrical Takeoff - ${esc(jobName())}</h1><div class="meta">Date: ${dt} &nbsp;&nbsp; ${toScope==='page'?'Page '+pageNo+' only':'All pages'} &nbsp;&nbsp; Waste / extra: ${g.waste}%</div>
  <h2>DEVICES</h2><table><thead><tr><th>ITEM</th><th class="r" style="width:14%">ON PLANS</th><th class="r" style="width:14%">ADDED</th><th class="r" style="width:14%">TOTAL</th></tr></thead><tbody>${g.dev.map(([n,c])=>`<tr><td>${esc(lbl(n))}</td><td class="r">${c.p}</td><td class="r">${c.a?'+'+c.a:''}</td><td class="r">${c.p+c.a}</td></tr>`).join('')||'<tr><td>None counted</td><td></td><td></td><td></td></tr>'}${(()=>{const b=boxTotal(g.dev);return b.p+b.a?`<tr><td><b>Device boxes</b> (one per device; recessed, lay-in and strip fixtures and equipment left out)</td><td class="r">${b.p}</td><td class="r">${b.a?'+'+b.a:''}</td><td class="r"><b>${b.p+b.a}</b></td></tr>`+boxRows(g.dev).map(([k,p,a])=>`<tr><td style="padding-left:18px">${esc(k)}</td><td class="r">${p}</td><td class="r">${a?'+'+a:''}</td><td class="r">${p+a}</td></tr>`).join(''):''})()}</tbody></table>
  <h2>RUNS</h2><table><thead><tr><th>RUN TYPE</th><th class="r" style="width:18%">MEASURED</th><th class="r" style="width:18%">WITH ${g.waste}%</th></tr></thead><tbody>${g.runs.map(([n,f])=>`<tr><td>${esc(n)}</td><td class="r">${Math.round(f)} ft</td><td class="r">${Math.ceil(f*wf*(g.autoR.has(n)?g.route:1))} ft</td></tr>`).join('')||'<tr><td>None measured</td><td></td><td></td></tr>'}</tbody></table>
+ ${g.fit.length?`<table><thead><tr><th>CONDUIT FITTINGS</th><th class="r" style="width:14%">10 FT STICKS</th><th class="r" style="width:12%">90S</th><th class="r" style="width:14%">COUPLINGS</th></tr></thead><tbody>${g.fit.map(([n,st,b,c])=>`<tr><td>${esc(n.replace(/^Conduit: /,''))}</td><td class="r">${st}</td><td class="r">${b}</td><td class="r">${c}</td></tr>`).join('')}</tbody></table>`:''}
  ${g.noScale.length?`<p>Runs on page ${g.noScale.join(', ')} had no scale and are not included.</p>`:''}</div>`;
 }
 $('toPrint').onclick=()=>{if(window.claude){toast('Printing is blocked inside Claude. Use CSV, or print from the Netlify version.',5500);return}$('toSheet').classList.remove('show');selId=null;renderSel();openPicker(toPrintHtml(),'Takeoff summary','pmt:')};
@@ -1614,7 +1620,7 @@ $('autoAdd').onclick=()=>{
 Object.defineProperty(window.__pm,"page",{get:()=>pageObj});Object.assign(window.__pm,{scanTakeoff,scanLegend,scanRaster,rasterFind,isScanPage,ocrScan,pageImgScale,unlistedCircles,unlistedSyms,fClassify,legTags,plainS,dedupeM,gfciFix,runsOf,ocrRect,pagePaths,pathsOf,matchExample,txtIndex,textOf,autoTakeoff,learnLegend,vecMatches,autoFrom,shapeMatches,pageRaster,autoList:()=>autoList(),pageText,get autoP(){return autoP}});
 $('autoNames').innerHTML=[...new Set(SYMS.map(s=>s.n).concat(Object.values(TAGN)))].map(n=>`<option value="${esc(n)}">`).join('');
 // ---------- automatic takeoff: learn symbols from the legend, count every electrical plan sheet ----------
-const AUTO_V=110;let ATD=null,atRun=null,atMsg='';
+const AUTO_V=111;let ATD=null,atRun=null,atMsg='';
 const atKey=()=>'pmauto:'+src.key,atxKey=n=>'pmax:'+src.key+':'+n;
 const STOPW=new Set('general purpose wall mounted ceiling device unit or with on off the and for type of a new field configurable sliding'.split(' '));
 function nameToks(n,base){let t=String(n).toLowerCase();if(base)t=t.replace(/\(.*?\)/g,' ');t=t.replace(/[()\/,.]/g,' ').replace(/\b([34])\s*-\s*way\b/g,'$1way').replace(/quadr[au]plex/g,'quad').replace(/audio\s+visual/g,'horn strobe').replace(/notification\s+(device\s+)?visual/g,'strobe').replace(/\bdetection\b/g,'smoke detector');
@@ -2239,6 +2245,18 @@ const segCache=new Map();async function lineSegsOf(n){const k=src.key+':'+n;if(s
  segCache.set(k,out);return out}
 const sLen=P=>{let L=0;for(let i=1;i<P.length;i++)L+=Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]);return L};
 const sDist=(q,P)=>{let b=1e9;for(let i=1;i<P.length;i++){const a=P[i-1],c=P[i],dx=c[0]-a[0],dy=c[1]-a[1],l2=dx*dx+dy*dy||1e-9,t=Math.max(0,Math.min(1,((q[0]-a[0])*dx+(q[1]-a[1])*dy)/l2));b=Math.min(b,Math.hypot(q[0]-a[0]-t*dx,q[1]-a[1]-t*dy))}return b};
+// join touching pieces into one ordered line (extra pieces that don't connect are kept as their own lines)
+function chainPoly(ps){ps=ps.map(P=>P.slice());if(!ps.length)return[];const d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);let out=ps.shift(),g=true;
+ while(ps.length&&g){g=false;for(let i=0;i<ps.length;i++){const P=ps[i],h=out[0],t=out[out.length-1];
+  if(d(P[0],t)<1.6)out=out.concat(P.slice(1));else if(d(P[P.length-1],t)<1.6)out=out.concat(P.slice(0,-1).reverse());else if(d(P[P.length-1],h)<1.6)out=P.slice(0,-1).concat(out);else if(d(P[0],h)<1.6)out=P.slice(1).reverse().concat(out);else continue;ps.splice(i,1);g=true;break}}
+ return[out,...ps]}
+// 90-degree bends in a run: add up the turning, and count a bend each time the line turns 60 degrees or more before the next straight stretch of 5 ft or more (u = page points per foot)
+function bendCount(P,u){let n=0,acc=0,prev=null;const st=5*u,fl=()=>{const a=Math.abs(acc);if(a>=Math.PI/3)n+=Math.max(1,Math.round(a/(Math.PI/2)));acc=0};
+ for(let i=1;i<P.length;i++){const dx=P[i][0]-P[i-1][0],dy=P[i][1]-P[i-1][1],l=Math.hypot(dx,dy);if(l<.3)continue;const h=Math.atan2(dy,dx);
+  if(prev!==null){let t=h-prev;while(t>Math.PI)t-=2*Math.PI;while(t<-Math.PI)t+=2*Math.PI;acc+=t}prev=h;if(l>=st)fl()}
+ fl();return n}
+function polyLen(P){let L=0;for(let i=1;i<P.length;i++)L+=Math.hypot(P[i][0]-P[i-1][0],P[i][1]-P[i-1][1]);return L}
+const isConduit=n=>/conduit|\bEMT\b|\bPVC\b|\bRGS\b|\bIMC\b|\bRMC\b|\bGRC\b|\bENT\b|\bFMC\b|\bLFMC\b|flex/i.test(n)&&!/^Wire:|THHN|\bMC\b(?! *for)/i.test(n);
 // follow a callout's leader to its tip, then follow the line it lands on, piece by piece, until it branches or ends (length in page points)
 function traceFeeder(segs,box){const [x0,y0,x1,y1]=box,db=q=>Math.hypot(Math.max(x0-q[0],0,q[0]-x1),Math.max(y0-q[1],0,q[1]-y1)),d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
  const open=segs.filter(P=>!P.closed&&!(P.length>3&&d(P[0],P[P.length-1])<.6));const lc=open.filter(P=>sLen(P)>8&&Math.min(db(P[0]),db(P[P.length-1]))<6&&Math.max(db(P[0]),db(P[P.length-1]))>12).sort((a,b)=>sLen(b)-sLen(a))[0];if(!lc)return 0;
@@ -2259,7 +2277,7 @@ async function readCallouts(key){const out=[];
    for(const sg of txt.matchAll(/\(N\)\s*(.*?)(?=\(N\)|\(E\)|\bPROVI?DE\b|\bPROVED\b|$)/g)){const body=sg[1].trim();if(!body)continue;const m=body.match(/^([A-Z][A-Z0-9 \/-]*?)\s+([\d.,]+\s*(?:A|KVA|KW|HP)\b(?:[,\s]+\d+(?:\/\d+)?\s*V\b)?(?:[,\s]+\d+\s*P\b)?(?:[,\s]+\d\s*Ø)?(?:[,\s]+\d\s*W\b)?)\s*(.*)$/);
     if(m)out.push(it(`New ${m[1].trim()} ${m[2].replace(/[,\s]+$/,'')}`+(m[3]?` (${cap(m[3]).replace(/\.$/,'')})`:'')));else out.push(it('New '+cap(body).slice(0,90)))}
    const fs=[...txt.matchAll(/PRO(?:VIDE|VED)\s*(?:NEW\s*)?(\(\d+\)\s*(?:SETS? OF\s*)?(?:\(\d+\))?\s*#\s*[\d\/]+(?:\s*(?:KCMIL|MCM|AWG))?(?:\s*(?:&|AND|\+|,)\s*\(\d+\)\s*#\s*[\d\/]+(?:\s*(?:KCMIL|MCM|AWG))?\s*(?:CU\s*)?(?:GRD|GROUND|GND|G|N|NEUTRAL)?)*)\s*IN\s*(\(\d+\)\s*)?(\d+(?:[.\-\/]\d+)?\s*(?:"|IN\b|INCH))\s*((?:UNDERGROUND\s*)?(?:SCHEDULE\s*\d+\s*PVC|PVC|EMT|RGS|IMC|RMC|GRC|LFMC|FMC)?)\s*(?:CONDUIT)?/gi)];
-   if(fs.length){for(const f of fs){const w=f[1].replace(/\s+/g,'').replace(/&|AND/gi,' + ').replace(/GRD|GND/gi,' ground').replace(/\s+/g,' ').trim();const win=txt.slice(f.index+f[0].length-40,f.index+f[0].length+60).toUpperCase();const ty=(win.match(/SCHEDULE\s*\d+\s*PVC|\bEMT\b|\bRGS\b|\bIMC\b|\bRMC\b|\bGRC\b|\bPVC\b/)||[''])[0].replace(/SCHEDULE\s*(\d+)\s*PVC/,'Schedule $1 PVC');const ug=/UNDERGROUND/.test(win)?'underground ':'';{let L=0;try{L=traceFeeder(await lineSegsOf(n),[x0,y0,x1,y1])}catch(e){console.warn(e)}const base=`Feeder ${w} in ${f[2]?f[2].trim()+' ':''}${f[3].replace(/\s+/g,'')} ${ug}${ty?ty+' ':''}conduit`;const o=it(base+(L?'':' (length: measure with the Run tool)'));if(L){o.len=L;o.run=base;o.pts=traceFeeder.last.map(P=>P.map(q=>[Math.round(q[0]*10)/10,Math.round(q[1]*10)/10]))}out.push(o)}}}
+   if(fs.length){for(const f of fs){const w=f[1].replace(/\s+/g,'').replace(/&|AND/gi,' + ').replace(/GRD|GND/gi,' ground').replace(/\s+/g,' ').trim();const win=txt.slice(f.index+f[0].length-40,f.index+f[0].length+60).toUpperCase();const ty=(win.match(/SCHEDULE\s*\d+\s*PVC|\bEMT\b|\bRGS\b|\bIMC\b|\bRMC\b|\bGRC\b|\bPVC\b/)||[''])[0].replace(/SCHEDULE\s*(\d+)\s*PVC/,'Schedule $1 PVC');const ug=/UNDERGROUND/.test(win)?'underground ':'';{let L=0;try{L=traceFeeder(await lineSegsOf(n),[x0,y0,x1,y1])}catch(e){console.warn(e)}const base=`Feeder ${w} in ${f[2]?f[2].trim()+' ':''}${f[3].replace(/\s+/g,'')} ${ug}${ty?ty+' ':''}conduit`;const o=it(base+(L?'':' (length: measure with the Run tool)'));if(L){o.len=L;o.run=base;o.pts=chainPoly(traceFeeder.last).map(P=>P.map(q=>[Math.round(q[0]*10)/10,Math.round(q[1]*10)/10]))}out.push(o)}}}
    for(const q of txt.matchAll(/PROVIDE\s+(?:NEW\s+)?([\d"'.]+\s*[xX×]\s*[\d"'.]+)\s*(POLYCONCRETE\s+)?(QUAZITE|PULL|JUNCTION|HANDHOLE|HAND HOLE)\s*(BOX|HOLE)?/gi))out.push(it(`${q[1].replace(/\s+/g,'')} ${q[2]?'polyconcrete ':''}${cap(q[3])} ${cap(q[4]||'box')}`.replace(/Quazite box/,'Quazite box')));
    const g=txt.match(/PROVIDE\s+(?:A\s+|NEW\s+)?(\d[\d.,]*\s*KW\b[^.]*?GENERATOR)/i);if(g)out.push(it(cap(g[1]).replace(/\s+/g,' ')));
   }}
@@ -2382,10 +2400,11 @@ function runPolys(k,n){const s=runSrc(k),out=[];
  return out}
 function runPages(k){const out=[];if(src.kind==='pdf')for(let p=1;p<=pdf.numPages;p++)if(runPolys(k,p).length)out.push(p);return out}
 function hlRunSvg(){if(!hlRunK)return'';const sw=Math.max(3,5/z);return runPolys(hlRunK,pageNo).map(P=>`<path d="M${P.map(q=>q[0]+' '+q[1]).join('L')}" fill="none" stroke="#f97316" stroke-opacity=".75" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" style="pointer-events:none"/>`).join('')}
-function hlRunRows(){for(const r of document.querySelectorAll('#toRuns tr.hlrun'))r.classList.toggle('on',r.dataset.r===hlRunK)}
+function hlRunRows(){for(const r of document.querySelectorAll('#toRuns tr.hlrun,#toFit tr.hlrun'))r.classList.toggle('on',r.dataset.r===hlRunK)}
 function setHlRun(k,lock){hlRunK=k;hlRunLock=!!(k&&lock);if(k&&hlName)setHl(null,false);hlRunRows();atDraw()}
 function hlRunFocus(){hlFocus()}
-function hlRunInit(){const t=$('toRuns');if(!t)return;
+function hlRunInit(){for(const id of ['toRuns','toFit'])hlRunInit1($(id))}
+function hlRunInit1(t){if(!t)return;
  t.addEventListener('mouseover',e=>{if(hlRunLock)return;const r=e.target.closest('tr.hlrun');if(r&&r.dataset.r!==hlRunK)setHlRun(r.dataset.r,false)});
  t.addEventListener('mouseleave',()=>{if(!hlRunLock&&hlRunK)setHlRun(null,false)});
  t.addEventListener('click',e=>{const r=e.target.closest('tr.hlrun');if(!r)return;const k=r.dataset.r;
