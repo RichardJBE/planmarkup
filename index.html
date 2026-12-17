@@ -2216,7 +2216,7 @@ async function sheetInfo(n){const k=src.key+':'+n;if(sInfoC.has(k))return sInfoC
  sInfoC.set(k,r);return r}
 // Callouts on power and site sheets: new equipment, feeders, boxes, generators. Read from the text, one entry per callout.
 // every stroked/filled line piece on a page, in page points (for tracing a feeder from its callout leader)
-const segCache=new Map();async function segsOf(n){const k=src.key+':'+n;if(segCache.has(k))return segCache.get(k);const pg=await pdf.getPage(n);
+const segCache=new Map();async function lineSegsOf(n){const k=src.key+':'+n;if(segCache.has(k))return segCache.get(k);const pg=await pdf.getPage(n);
  const ol=await pg.getOperatorList(),O=pdfjsLib.OPS,v=pg.getViewport({scale:1});const N={[O.moveTo]:2,[O.lineTo]:2,[O.curveTo]:6,[O.curveTo2]:4,[O.curveTo3]:4,[O.closePath]:0};
  let ctm=[1,0,0,1,0,0],pend=null;const st=[],out=[];const PAINT=new Set([O.stroke,O.closeStroke,O.fillStroke,O.eoFillStroke,O.closeFillStroke,O.closeEOFillStroke]);
  for(let i=0;i<ol.fnArray.length;i++){const f=ol.fnArray[i],a=ol.argsArray[i];
@@ -2232,10 +2232,10 @@ const sLen=P=>{let L=0;for(let i=1;i<P.length;i++)L+=Math.hypot(P[i][0]-P[i-1][0
 const sDist=(q,P)=>{let b=1e9;for(let i=1;i<P.length;i++){const a=P[i-1],c=P[i],dx=c[0]-a[0],dy=c[1]-a[1],l2=dx*dx+dy*dy||1e-9,t=Math.max(0,Math.min(1,((q[0]-a[0])*dx+(q[1]-a[1])*dy)/l2));b=Math.min(b,Math.hypot(q[0]-a[0]-t*dx,q[1]-a[1]-t*dy))}return b};
 // follow a callout's leader to its tip, then follow the line it lands on, piece by piece, until it branches or ends (length in page points)
 function traceFeeder(segs,box){const [x0,y0,x1,y1]=box,db=q=>Math.hypot(Math.max(x0-q[0],0,q[0]-x1),Math.max(y0-q[1],0,q[1]-y1)),d=(a,b)=>Math.hypot(a[0]-b[0],a[1]-b[1]);
- const open=segs.filter(P=>!P.closed);const lc=open.filter(P=>sLen(P)>15&&Math.min(db(P[0]),db(P[P.length-1]))<6&&Math.max(db(P[0]),db(P[P.length-1]))>12).sort((a,b)=>sLen(b)-sLen(a))[0];if(!lc)return 0;
+ const open=segs.filter(P=>!P.closed&&!(P.length>3&&d(P[0],P[P.length-1])<.6));const lc=open.filter(P=>sLen(P)>8&&Math.min(db(P[0]),db(P[P.length-1]))<6&&Math.max(db(P[0]),db(P[P.length-1]))>12).sort((a,b)=>sLen(b)-sLen(a))[0];if(!lc)return 0;
  const lead=[lc];let tip=db(lc[0])<db(lc[lc.length-1])?lc[lc.length-1]:lc[0];
- for(let g=0;g<4;g++){const nx=open.filter(Q=>!lead.includes(Q)&&sLen(Q)>8&&(d(Q[0],tip)<1.2||d(Q[Q.length-1],tip)<1.2)).sort((a,b)=>sLen(b)-sLen(a))[0];if(!nx)break;lead.push(nx);tip=d(nx[0],tip)<1.2?nx[nx.length-1]:nx[0]}
- const own=open.filter(P=>lead.includes(P)||Math.min(d(P[0],tip),d(P[P.length-1],tip))<1.5);
+ for(let g=0;g<4;g++){const nx=open.filter(Q=>!lead.includes(Q)&&sLen(Q)>15&&Q.length<=3&&(d(Q[0],tip)<1.2||d(Q[Q.length-1],tip)<1.2)).sort((a,b)=>sLen(b)-sLen(a))[0];if(!nx)break;lead.push(nx);tip=d(nx[0],tip)<1.2?nx[nx.length-1]:nx[0]}
+ const own=open.filter(P=>lead.includes(P)||(sLen(P)<30&&Math.min(d(P[0],tip),d(P[P.length-1],tip))<1.5));
  const st=open.filter(P=>!own.includes(P)&&sLen(P)>12&&sDist(tip,P)<9).sort((a,b)=>sDist(tip,a)-sDist(tip,b))[0];if(!st)return 0;
  const ch=[st];let L=sLen(st);for(const e0 of [st[0],st[st.length-1]]){let e=e0;for(let g=0;g<60;g++){const nx=open.filter(P=>!ch.includes(P)&&!own.includes(P)&&sLen(P)>2&&(d(P[0],e)<1.5||d(P[P.length-1],e)<1.5));if(nx.length!==1)break;const P=nx[0];ch.push(P);L+=sLen(P);e=d(P[0],e)<1.5?P[P.length-1]:P[0]}}
  return L>=30?L:0}
@@ -2249,7 +2249,7 @@ async function readCallouts(key){const out=[];
    for(const sg of txt.matchAll(/\(N\)\s*(.*?)(?=\(N\)|\(E\)|\bPROVI?DE\b|\bPROVED\b|$)/g)){const body=sg[1].trim();if(!body)continue;const m=body.match(/^([A-Z][A-Z0-9 \/-]*?)\s+([\d.,]+\s*(?:A|KVA|KW|HP)\b(?:[,\s]+\d+(?:\/\d+)?\s*V\b)?(?:[,\s]+\d+\s*P\b)?(?:[,\s]+\d\s*Ø)?(?:[,\s]+\d\s*W\b)?)\s*(.*)$/);
     if(m)out.push(it(`New ${m[1].trim()} ${m[2].replace(/[,\s]+$/,'')}`+(m[3]?` (${cap(m[3]).replace(/\.$/,'')})`:'')));else out.push(it('New '+cap(body).slice(0,90)))}
    const fs=[...txt.matchAll(/PRO(?:VIDE|VED)\s*(?:NEW\s*)?(\(\d+\)\s*(?:SETS? OF\s*)?(?:\(\d+\))?\s*#\s*[\d\/]+(?:\s*(?:KCMIL|MCM|AWG))?(?:\s*(?:&|AND|\+|,)\s*\(\d+\)\s*#\s*[\d\/]+(?:\s*(?:KCMIL|MCM|AWG))?\s*(?:CU\s*)?(?:GRD|GROUND|GND|G|N|NEUTRAL)?)*)\s*IN\s*(\(\d+\)\s*)?(\d+(?:[.\-\/]\d+)?\s*(?:"|IN\b|INCH))\s*((?:UNDERGROUND\s*)?(?:SCHEDULE\s*\d+\s*PVC|PVC|EMT|RGS|IMC|RMC|GRC|LFMC|FMC)?)\s*(?:CONDUIT)?/gi)];
-   if(fs.length){for(const f of fs){const w=f[1].replace(/\s+/g,'').replace(/&|AND/gi,' + ').replace(/GRD|GND/gi,' ground').replace(/\s+/g,' ').trim();const win=txt.slice(f.index+f[0].length-40,f.index+f[0].length+60).toUpperCase();const ty=(win.match(/SCHEDULE\s*\d+\s*PVC|\bEMT\b|\bRGS\b|\bIMC\b|\bRMC\b|\bGRC\b|\bPVC\b/)||[''])[0].replace(/SCHEDULE\s*(\d+)\s*PVC/,'Schedule $1 PVC');const ug=/UNDERGROUND/.test(win)?'underground ':'';{let L=0;try{L=traceFeeder(await segsOf(n),[x0,y0,x1,y1])}catch(e){console.warn(e)}const base=`Feeder ${w} in ${f[2]?f[2].trim()+' ':''}${f[3].replace(/\s+/g,'')} ${ug}${ty?ty+' ':''}conduit`;const o=it(base+(L?'':' (length: measure with the Run tool)'));if(L){o.len=L;o.run=base}out.push(o)}}}
+   if(fs.length){for(const f of fs){const w=f[1].replace(/\s+/g,'').replace(/&|AND/gi,' + ').replace(/GRD|GND/gi,' ground').replace(/\s+/g,' ').trim();const win=txt.slice(f.index+f[0].length-40,f.index+f[0].length+60).toUpperCase();const ty=(win.match(/SCHEDULE\s*\d+\s*PVC|\bEMT\b|\bRGS\b|\bIMC\b|\bRMC\b|\bGRC\b|\bPVC\b/)||[''])[0].replace(/SCHEDULE\s*(\d+)\s*PVC/,'Schedule $1 PVC');const ug=/UNDERGROUND/.test(win)?'underground ':'';{let L=0;try{L=traceFeeder(await lineSegsOf(n),[x0,y0,x1,y1])}catch(e){console.warn(e)}const base=`Feeder ${w} in ${f[2]?f[2].trim()+' ':''}${f[3].replace(/\s+/g,'')} ${ug}${ty?ty+' ':''}conduit`;const o=it(base+(L?'':' (length: measure with the Run tool)'));if(L){o.len=L;o.run=base}out.push(o)}}}
    for(const q of txt.matchAll(/PROVIDE\s+(?:NEW\s+)?([\d"'.]+\s*[xX×]\s*[\d"'.]+)\s*(POLYCONCRETE\s+)?(QUAZITE|PULL|JUNCTION|HANDHOLE|HAND HOLE)\s*(BOX|HOLE)?/gi))out.push(it(`${q[1].replace(/\s+/g,'')} ${q[2]?'polyconcrete ':''}${cap(q[3])} ${cap(q[4]||'box')}`.replace(/Quazite box/,'Quazite box')));
    const g=txt.match(/PROVIDE\s+(?:A\s+|NEW\s+)?(\d[\d.,]*\s*KW\b[^.]*?GENERATOR)/i);if(g)out.push(it(cap(g[1]).replace(/\s+/g,' ')));
   }}
