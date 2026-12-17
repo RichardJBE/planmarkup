@@ -1212,9 +1212,11 @@ function toGather(){
   for(const q of parts){const n=+q[1],sz=q[2],kc=q[3]||(/^\d+$/.test(sz)&&+sz>=250),gr=q[4]?' '+q[4].toLowerCase().replace('gnd','ground'):'';add2(`Wire: ${kc?sz+' kcmil':'#'+sz}${gr}`+(n>1?` (${n} per run)`:''),f*n)}
   {const cn='Conduit: '+cd.replace(/\s*conduit$/i,'').replace(/^(\S+) underground (.+)$/,'$1 $2 (underground)')+' conduit';add2(cn,f);if(fitSrc[kk])(fitSrc[cn]=fitSrc[cn]||[]).push(...fitSrc[kk])}
   delete runs[kk];autoR.delete(kk)}
- // every legend symbol gets a line, even when none were found, so nothing in the legend is silently left out
+ // a legend symbol with none counted is listed only when its tag is printed on the plans (it should be there, the app just couldn't count it)
  if(ATD&&Array.isArray(ATD.legend)){const nz=x=>String(x).toLowerCase().replace(/[^a-z0-9]/g,'');const have=Object.keys(dev).map(k=>nz(k)+'|'+nz(lbl(k)));
-  for(const ln of ATD.legend){const b=nz(String(ln).replace(/\s+lighting(\s+fixture)?$/i,'').replace(/\s+fixture$/i,''));if(!b||b.length<4)continue;if(have.some(h=>h.includes(b))||(nz(lbl(ln))&&have.some(h=>h.includes(nz(lbl(ln))))))continue;dev[ln]={p:0,a:0,z:1};have.push(nz(ln))}}
+  for(const ln of ATD.legend){const b=nz(String(ln).replace(/\s+lighting(\s+fixture)?$/i,'').replace(/\s+fixture$/i,''));if(!b||b.length<4)continue;if(have.some(h=>h.includes(b))||(nz(lbl(ln))&&have.some(h=>h.includes(nz(lbl(ln))))))continue;{const m=String(ln).match(/^Fixture type ([A-Z0-9]+)/)||String(ln).match(/^([A-Z][A-Z0-9]{0,3})\s+[–-]\s/);if(!m||!(ATD.planTags||[]).includes(m[1].toUpperCase()))continue}dev[ln]={p:0,a:0,z:1};have.push(nz(ln))}}
+ // fixture types from the schedule whose tag is printed on the plans but none were counted
+ if(ATD&&ATD.fixCodes)for(const c of ATD.fixCodes)if(c!=='EM'&&(ATD.planTags||[]).includes(String(c).toUpperCase())&&!dev['Fixture type '+c])dev['Fixture type '+c]={p:0,a:0,z:1};
  const waste=Math.max(0,+$('toWaste').value||0);store.set('pm:towaste',waste);
  const bc=Object.entries(runs).filter(([k])=>/^Auto: Branch circuit/.test(k)).reduce((a,[,v])=>a+v,0);if(bc&&ATD){const w=ATD.wire||{n:3,txt:'2#12 + 1#12 ground (assumed, not found in notes)',size:'#12'};const ph=w.ph||{n:2,size:w.size||'#12'},gr=w.gr||{n:1,size:w.size||'#12'},note=ATD.wire?'':' (assumed 2#12 + 1#12 ground, not found in notes)';
   // named like the supplier's pipe and wire sheet: THHN copper building wire by size, and the raceway the circuits run in
@@ -1228,7 +1230,7 @@ function toGather(){
 }
 const CATL={equip:'Equipment, feeders and boxes (read from the callouts)',lighting:'Lighting fixtures',controls:'Switches and lighting controls',power:'Receptacles and power',fire:'Fire alarm',security:'Security and access',unlisted:'Not in legend (review)'};
 function devGroups(dev){const G={};for(const d of dev){const c=/^Fixture type/.test(d[0])?'lighting':/^Not in legend/.test(d[0])?'unlisted':catOf(d[0]);(G[c]=G[c]||[]).push(d)}
- return Object.keys(CATL).filter(c=>G[c]).map(c=>{const l=G[c],t=l.reduce((a,[n,x])=>a+x.p+x.a,0);return `<tr class="tgrp"><td><b>${CATL[c]}</b></td><td></td><td></td><td class="r"><b>${t}</b></td></tr>`+l.map(([n,c])=>c.z?`<tr class="hlrow" data-n="${esc(n)}" style="color:var(--mute)"><td>${esc(lbl(n))} <i>(in the legend, none found on the plans)</i></td><td class="r">0</td><td class="r"></td><td class="r"><b>0</b></td></tr>`:`<tr class="hlrow${n===hlName?' on':''}" data-n="${esc(n)}"><td>${esc(lbl(n))}</td><td class="r">${c.p}</td><td class="r">${c.a?'+'+c.a:''}</td><td class="r"><b>${c.p+c.a}</b></td></tr>`).join('')}).join('')}
+ return Object.keys(CATL).filter(c=>G[c]).map(c=>{const l=G[c],t=l.reduce((a,[n,x])=>a+x.p+x.a,0);return `<tr class="tgrp"><td><b>${CATL[c]}</b></td><td></td><td></td><td class="r"><b>${t}</b></td></tr>`+l.map(([n,c])=>c.z?`<tr class="hlrow" data-n="${esc(n)}" style="color:var(--mute)"><td>${esc(lbl(n))} <i>(labeled on the plans, none counted)</i></td><td class="r">0</td><td class="r"></td><td class="r"><b>0</b></td></tr>`:`<tr class="hlrow${n===hlName?' on':''}" data-n="${esc(n)}"><td>${esc(lbl(n))}</td><td class="r">${c.p}</td><td class="r">${c.a?'+'+c.a:''}</td><td class="r"><b>${c.p+c.a}</b></td></tr>`).join('')}).join('')}
 function unlHtml(){const u=ATD&&ATD.unlisted||[];if(!u.length)return'';return u.map(x=>`<div style="padding:6px 0;border-bottom:1px solid var(--line)"><b>${esc(x.name)}</b> <span style="color:var(--mute)">p.${x.pages.join(', p.')}</span> · <b>${x.count}×</b><div>This symbol is drawn on the plans but the legend doesn't define it. It's counted under "Not in legend" and outlined on the plan. Check what it is before pricing.</div></div>`).join('')}
 function notesHtml(){if((!ATD||!ATD.notes||!ATD.notes.length)&&!unlHtml())return'<div style="color:var(--mute)">No notes found on the electrical sheets.</div>';if(!ATD.notes||!ATD.notes.length)return unlHtml();
  const f=ATD.notes.filter(x=>x.flag),rest=ATD.notes.length-f.length;const sheet=n=>{const r=store.get('pm:esheet:'+src.key);return 'p.'+n};
@@ -1620,7 +1622,7 @@ $('autoAdd').onclick=()=>{
 Object.defineProperty(window.__pm,"page",{get:()=>pageObj});Object.assign(window.__pm,{scanTakeoff,scanLegend,scanRaster,rasterFind,isScanPage,ocrScan,pageImgScale,unlistedCircles,unlistedSyms,fClassify,legTags,plainS,dedupeM,gfciFix,runsOf,ocrRect,pagePaths,pathsOf,matchExample,txtIndex,textOf,autoTakeoff,learnLegend,vecMatches,autoFrom,shapeMatches,pageRaster,autoList:()=>autoList(),pageText,get autoP(){return autoP}});
 $('autoNames').innerHTML=[...new Set(SYMS.map(s=>s.n).concat(Object.values(TAGN)))].map(n=>`<option value="${esc(n)}">`).join('');
 // ---------- automatic takeoff: learn symbols from the legend, count every electrical plan sheet ----------
-const AUTO_V=112;let ATD=null,atRun=null,atMsg='';
+const AUTO_V=113;let ATD=null,atRun=null,atMsg='';
 const atKey=()=>'pmauto:'+src.key,atxKey=n=>'pmax:'+src.key+':'+n;
 const STOPW=new Set('general purpose wall mounted ceiling device unit or with on off the and for type of a new field configurable sliding'.split(' '));
 function nameToks(n,base){let t=String(n).toLowerCase();if(base)t=t.replace(/\(.*?\)/g,' ');t=t.replace(/[()\/,.]/g,' ').replace(/\b([34])\s*-\s*way\b/g,'$1way').replace(/quadr[au]plex/g,'quad').replace(/audio\s+visual/g,'horn strobe').replace(/notification\s+(device\s+)?visual/g,'strobe').replace(/\bdetection\b/g,'smoke detector');
@@ -2215,7 +2217,8 @@ async function autoTakeoff0(force){
   const labels={};for(const e of legend)if(e.legend&&!labels[e.name])labels[e.name]=tidyLabel(e.legend);for(const c of codes)labels['Fixture type '+c]=c==='EM'?'EM – emergency battery version of the fixture tagged beside it (not a separate fixture)':c+(SCHED_DESC[c]?' – '+tidyLabel(SCHED_DESC[c]):' (fixture type)');
   try{const co=await readCallouts(key);for(const c of co){(pages[c.n]=pages[c.n]||[]).push(c.it);if(c.len){runs[c.n]=runs[c.n]||{};runs[c.n][c.run]=Math.round((runs[c.n][c.run]||0)+c.len);if(c.pts){const rp=(runPts[c.n]=runPts[c.n]||{});(rp[c.run]=rp[c.run]||[]).push(...c.pts)}}}}catch(e){console.warn(e)}
   let home=false;if(!Object.values(pages).some(l=>l&&l.some(c=>!c.d))&&!legend.length){try{const h=await homeTakeoff(key);if(h){Object.assign(pages,h.pages);Object.assign(labels,h.labels);unlisted.push(...h.unlisted);home=true}}catch(e){console.warn(e)}}
-  ATD={v:AUTO_V,at:Date.now(),legend:[...new Set(legend.map(e=>e.name))],pages,sched,runs,runPts,notes,wire,unlisted,labels,home};
+  const planTags=new Set();try{for(const pg of pp){if(pg.demo)continue;const T=await textOf(await pdf.getPage(pg.n),key+':'+pg.n);for(const t of T){const v=t.s.trim().toUpperCase();if(/^[A-Z]{1,3}[0-9]{0,2}[A-Z]?$/.test(v))planTags.add(v)}}}catch(e){console.warn(e)}
+  ATD={v:AUTO_V,planTags:[...planTags],fixCodes:codesInf?[]:codes.slice(),at:Date.now(),legend:[...new Set(legend.map(e=>e.name))],pages,sched,runs,runPts,notes,wire,unlisted,labels,home};
   if(key===src.key){store.set(atKey(),ATD);for(const n of Object.keys(pages))store.set(atxKey(n),null)}
   atStatus(atSummaryLine());
  }catch(e){console.error(e);atStatus('The automatic count could not read this PDF.')}finally{atRun=null;atRefresh()}})();
