@@ -736,7 +736,10 @@ vp.addEventListener('pointerdown',e=>{
  if(tool==='select'){
   const h=e.target.closest('[data-h]');
   if(h&&selId&&!viewOnly()){act={...base,m:'handle',h:h.dataset.h,orig:JSON.stringify(byId(selId))};return}
-  const g=!viewOnly()&&e.target.closest('#items [data-id]');
+  const g0=e.target.closest('#items [data-id]'),gi=g0&&byId(g0.dataset.id);
+  // Takeoff stays view-only for symbols, but runs and measurements can be picked to retype or delete (not moved)
+  if(g0&&gi&&viewOnly()&&mode==='to'&&!document.body.classList.contains('ntopen')&&ROLES[role].edit&&['run','dim'].includes(gi.t)){selId=gi.id;refreshProps();renderSel();act={...base,m:'pan'};return}
+  const g=!viewOnly()&&g0;
   if(g){selId=g.dataset.id;refreshProps();renderSel();act={...base,m:'move',orig:JSON.stringify(byId(selId))};return}
   if(selId){selId=null;renderSel()}
   const ai=mode==='to'&&e.target.closest('#autoG [data-ai]');
