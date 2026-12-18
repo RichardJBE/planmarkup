@@ -1658,7 +1658,7 @@ $('autoAdd').onclick=()=>{
 Object.defineProperty(window.__pm,"page",{get:()=>pageObj});Object.assign(window.__pm,{scanTakeoff,scanLegend,scanRaster,rasterFind,isScanPage,ocrScan,pageImgScale,unlistedCircles,unlistedSyms,fClassify,legTags,plainS,dedupeM,gfciFix,runsOf,ocrRect,pagePaths,pathsOf,matchExample,txtIndex,textOf,autoTakeoff,learnLegend,vecMatches,autoFrom,shapeMatches,pageRaster,autoList:()=>autoList(),pageText,get autoP(){return autoP}});
 $('autoNames').innerHTML=[...new Set(SYMS.map(s=>s.n).concat(Object.values(TAGN)))].map(n=>`<option value="${esc(n)}">`).join('');
 // ---------- automatic takeoff: learn symbols from the legend, count every electrical plan sheet ----------
-const AUTO_V=120;let ATD=null,atRun=null,atMsg='',ATD_exSkip=0,ATD_enlMap=null;
+const AUTO_V=121;let ATD=null,atRun=null,atMsg='',ATD_exSkip=0,ATD_enlMap=null;
 const atKey=()=>'pmauto:'+src.key,atxKey=n=>'pmax:'+src.key+':'+n;
 const STOPW=new Set('general purpose wall mounted ceiling device unit or with on off the and for type of a new field configurable sliding'.split(' '));
 function nameToks(n,base){let t=String(n).toLowerCase();if(base)t=t.replace(/\(.*?\)/g,' ');t=t.replace(/[()\/,.]/g,' ').replace(/\b([34])\s*-\s*way\b/g,'$1way').replace(/quadr[au]plex/g,'quad').replace(/audio\s+visual/g,'horn strobe').replace(/notification\s+(device\s+)?visual/g,'strobe').replace(/\bdetection\b/g,'smoke detector');
@@ -2297,9 +2297,9 @@ async function autoTakeoff0(force){ATD_exSkip=0;ATD_enlMap=null;
     pages[fn]=pages[fn].filter(c=>{if(c.d)return true;const cx=c.x+c.w/2,cy=c.y+c.h/2;if(!(cx>B.x0&&cx<B.x1&&cy>B.y0&&cy<B.y1))return true;if(/^(Not in legend|Existing to remain)/.test(c.n))return false;return !E.some(([x,y])=>Math.hypot(x-cx,y-cy)<tol)});
     console.log('AT enlarged view p'+q.n+' rooms '+v.rooms.join('/')+' -> floor p'+fn+' scale '+s.toFixed(3)+' matched '+bb.sc+'/'+E0.length+', dropped '+(k0-pages[fn].length));(ATD_enlMap=ATD_enlMap||[]).push({n:q.n,fn,B:[B.x0,B.y0,B.x1,B.y1].map(x=>Math.round(x))})}
   }catch(e){console.warn(e)}}
-  let home=false;if(!legend.length){const nNow=Object.values(pages).reduce((a,l)=>a+(l||[]).filter(c=>!c.d).length,0);try{const h=await homeTakeoff(key);const nH=h?Object.values(h.pages).reduce((a,l)=>a+(l||[]).length,0):0;
+  let home=false;if(!legend.length){const nNow=Object.values(pages).reduce((a,l)=>a+(l||[]).filter(c=>!c.d&&!/^Linear LED lighting fixture$/i.test(c.name||c.n||'')).length,0);try{const h=await homeTakeoff(key);const nH=h?Object.values(h.pages).reduce((a,l)=>a+(l||[]).length,0):0;
    // with no legend, circled symbols read by their letters usually beat a few stray fixture tags
-   if(h&&(nNow===0||nH>nNow)){for(const k of Object.keys(pages))delete pages[k];Object.assign(pages,h.pages);Object.assign(labels,h.labels);unlisted.push(...h.unlisted);home=true}}catch(e){console.warn(e)}}
+   if(h&&nH&&(nNow===0||nH>nNow)){for(const k of Object.keys(pages))delete pages[k];Object.assign(pages,h.pages);Object.assign(labels,h.labels);unlisted.push(...h.unlisted);home=true}}catch(e){console.warn(e)}}
   const planTags=new Set();try{for(const pg of pp){if(pg.demo)continue;const T=await textOf(await pdf.getPage(pg.n),key+':'+pg.n);for(const t of T){const v=t.s.trim().toUpperCase();if(/^[A-Z]{1,3}[0-9]{0,2}[A-Z]?$/.test(v))planTags.add(v)}}}catch(e){console.warn(e)}
   ATD={v:AUTO_V,planTags:[...planTags],exSkip:ATD_exSkip,enlMap:ATD_enlMap,fixCodes:codesInf?[]:codes.slice(),at:Date.now(),legend:[...new Set(legend.map(e=>e.name))],pages,sched,runs,runPts,notes,wire,unlisted,labels,home};
   if(key===src.key){store.set(atKey(),ATD);for(const n of Object.keys(pages))store.set(atxKey(n),null)}
@@ -2394,12 +2394,16 @@ async function homeTakeoff(key){
  for(let n=1;n<=pdf.numPages;n++){const pg=await pdf.getPage(n),P=await pathsOf(pg,key+':'+n),A=P.paths;
   const C=A.filter(p=>(p.cls==='C'||p.cls==='C1')&&/^13(,15){4}(,18)?$/.test(p.sig)&&Math.abs(p.w-p.h)<.9&&p.w>=8&&p.w<=40);
   if(C.length>300)continue;
+  // a letter O drawn as line work inside a word is not a circled symbol
+  let TW=[];if(C.length){try{TW=(await textOf(pg,key+':'+n)).filter(t=>/[A-Za-z]{3,}/.test(t.s))}catch(e){}}
   for(const c of C){const d=c.w,cx=c.cx,cy=c.cy;
+   if(TW.some(t=>t.w>d*1.8&&cx>t.x&&cx<t.x+t.w&&cy>t.y-1&&cy<t.y+t.h+1&&t.h>d*.8&&t.h<d*2.2))continue;
    if(C.some(o=>o!==c&&Math.hypot(o.cx-cx,o.cy-cy)<d*.15&&Math.abs(o.w-d)>.6))continue;
    if(A.some(o=>o!==c&&(o.cls==='C'||o.cls==='C1')&&o.w>d*1.05&&o.w<d*3&&Math.abs(o.w-o.h)<1&&Math.hypot(o.cx-cx,o.cy-cy)<o.w*.1))continue;
    if(found.some(f=>f.n===n&&Math.hypot(f.cx-cx,f.cy-cy)<2))continue;
    found.push({n,x:c.x0,y:c.y0,w:d,h:d,cx,cy})}
-  if(!C.length&&P.img>0&&P.np<60){try{for(const f of await scanCircles(pg,n))found.push(f)}catch(e){console.warn(e)}}}
+  if(!C.length&&P.img>0&&P.np<60){try{let TS=[];try{TS=(await textOf(pg,key+':'+n)).filter(t=>/[A-Za-z]{3,}/.test(t.s))}catch(e){}
+   for(const f of await scanCircles(pg,n)){const cx=f.cx??f.x+f.w/2,cy=f.cy??f.y+f.h/2;if(TS.some(t=>t.w>f.w*1.8&&cx>t.x&&cx<t.x+t.w&&cy>t.y-1&&cy<t.y+t.h+1&&t.h>f.w*.7&&t.h<f.w*2.4))continue;found.push(f)}}catch(e){console.warn(e)}}}
  // house plans mark the panel with a written label ("Elec. panel") rather than a symbol; the lettering is often drawn, so read it
  const panels=[];for(let n=1;n<=pdf.numPages;n++){if(!found.some(f=>f.n===n))continue;const ck='pmocrpg:'+key+':'+n;let T=store.get(ck);
   if(!T){try{atStatus('Reading the labels on sheet '+n+'…');const pg=await pdf.getPage(n),v=pg.getViewport({scale:1});T=await ocrRect(pg,{x:0,y:0,w:v.width,h:v.height},Math.min(2,Math.sqrt(30e6/(v.width*v.height))),true);store.set(ck,T)}catch(e){console.warn(e);T=[]}}
