@@ -456,7 +456,7 @@ const TOOLS=[
  ['text','Note','<path d="M5 6h14M12 6v13M9 19h6"/>','mk'],
 ];
 // ---------- state ----------
-let items=[],undoS=[],redoS=[],selId=null,tool='select',stamp=null,color='#d62828';
+let items=[],undoS=[],redoS=[],selId=null,msel=[],lpT=null,tool='select',stamp=null,color='#d62828';
 let W=3024,H=2160,z=.3,tx=0,ty=0;
 let src={kind:'demo',name:'Sample: E-101 First floor',key:'demo-e101'},pdf=null,pdfBytes=null,pageNo=1,pageObj=null,renderTask=null,detailTask=null;
 const lastSize={};let runD=null,scD=null,lastRunTag='';
@@ -502,7 +502,25 @@ function itemSvg(it){
 function render(){if(typeof atDraw==='function')atDraw();const mu=$('mkUnder');if(mu)mu.innerHTML=pageItems(pageNo,mode==='to'?'pm:':'pmt:').filter(i=>i.t!=='auto').map(itemSvg).join('');gItems.innerHTML=items.map(itemSvg).join('');renderSel();$('undo').disabled=!undoS.length;$('redo').disabled=!redoS.length}
 const byId=id=>items.find(i=>i.id===id);
 function center(it){if(it.t==='arc'||it.t==='arrow'||it.t==='dim')return[(it.x1+it.x2)/2,(it.y1+it.y2)/2];if(it.t==='cloud')return[it.x+it.w/2,it.y+it.h/2];if(it.pts){const xs=it.pts.map(p=>p[0]),ys=it.pts.map(p=>p[1]);return[(Math.min(...xs)+Math.max(...xs))/2,(Math.min(...ys)+Math.max(...ys))/2]}return[it.x,it.y]}
+function ibox(it){const L=it.t==='text'?String(it.txt).split('\n'):null;
+ if(it.t==='sym'){const r=22*(it.s||1);return[it.x-r,it.y-r,it.x+r,it.y+r]}
+ if(it.t==='shape')return[it.x-it.w/2,it.y-it.h/2,it.x+it.w/2,it.y+it.h/2];
+ if(it.t==='text'){const fs=it.fs||9;return[it.x-4,it.y-fs-4,it.x+Math.max(...L.map(l=>l.length))*fs*.56+4,it.y+L.length*fs*1.25]}
+ if('x1' in it){const xs=[it.x1,it.x2].concat('cx' in it?[it.cx]:[]),ys=[it.y1,it.y2].concat('cy' in it?[it.cy]:[]);return[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]}
+ if(it.pts&&it.pts.length){const xs=it.pts.map(p=>p[0]),ys=it.pts.map(p=>p[1]);return[Math.min(...xs),Math.min(...ys),Math.max(...xs),Math.max(...ys)]}
+ if('w' in it)return[it.x,it.y,it.x+it.w,it.y+it.h];
+ return 'x' in it?[it.x-4,it.y-4,it.x+4,it.y+4]:null}
+function setMsel(ids){ids=[...new Set(ids)].filter(id=>byId(id));if(ids.length===1){msel=[];selId=ids[0];refreshProps();renderSel();return}msel=ids;selId=null;renderSel()}
+function renderMulti(){
+ msel=msel.filter(id=>byId(id));if(msel.length<2){msel=[];gSel.innerHTML='';showProps(null);return}
+ const sw=1.2/z,dash=`stroke-dasharray="${4/z} ${3/z}"`;let o='',B=[1e9,1e9,-1e9,-1e9];
+ for(const id of msel){const b=ibox(byId(id));if(!b)continue;B=[Math.min(B[0],b[0]),Math.min(B[1],b[1]),Math.max(B[2],b[2]),Math.max(B[3],b[3])];o+=`<rect x="${b[0]-3}" y="${b[1]-3}" width="${b[2]-b[0]+6}" height="${b[3]-b[1]+6}" fill="none" stroke="#2563eb" stroke-width="${sw}" ${dash}/>`}
+ o+=`<rect x="${B[0]-8/z}" y="${B[1]-8/z}" width="${B[2]-B[0]+16/z}" height="${B[3]-B[1]+16/z}" fill="none" stroke="#2563eb" stroke-width="${sw*1.4}"/>`;
+ gSel.innerHTML=o;
+ const p=$('props'),key='multi:'+msel.length;if(p.dataset.id===key&&p.classList.contains('show'))return;p.dataset.id=key;
+ p.innerHTML=`<h4>${msel.length} items selected</h4><div style="font-size:13px;color:var(--muted)">Drag any of them to move them all. Shift+click adds or removes one.</div><div style="display:flex;gap:8px"><button class="btn" data-ma="dup">Duplicate</button><button class="btn" data-ma="del" style="color:#b91c1c">Delete all</button></div><button class="btn" data-ma="clr">Clear selection</button>`;p.classList.add('show')}
 function renderSel(){
+ if(msel.length){renderMulti();return}
  const it=selId&&byId(selId);if(!it){gSel.innerHTML='';showProps(null);return}
  const hs=9/z,sw=1.2/z,dash=`stroke-dasharray="${4/z} ${3/z}"`;
  const hnd=(x,y,k,shape='rect')=>shape==='circle'?`<circle data-h="${k}" cx="${x}" cy="${y}" r="${hs*.65}" fill="#fff" stroke="#d62828" stroke-width="${sw*1.5}"/>`:`<rect data-h="${k}" x="${x-hs/2}" y="${y-hs/2}" width="${hs}" height="${hs}" fill="#fff" stroke="#d62828" stroke-width="${sw*1.5}"/>`;
@@ -546,6 +564,10 @@ function showProps(it){
 }
 function renderSelOnly(){const keep=$('props').dataset.id;renderSel();$('props').dataset.id=keep}
 $('props').addEventListener('click',e=>{
+ if(msel.length>1){const b=e.target.closest('[data-ma]');if(!b)return;const a=b.dataset.ma;
+  if(a==='clr'){msel=[];renderSel();return}
+  checkpoint();if(a==='del'){items=items.filter(i=>!msel.includes(i.id));msel=[];return commit()}
+  if(a==='dup'){const nw=[];for(const i of items.filter(i=>msel.includes(i.id))){const n=JSON.parse(JSON.stringify(i));n.id=uid();shift(n,14,14);nw.push(n)}items.push(...nw);msel=nw.map(n=>n.id);return commit()}return}
  const it=byId(selId);if(!it)return;const b=e.target.closest('button');if(!b)return;
  if(b.dataset.c){checkpoint();it.c=b.dataset.c;color=it.c;paintSwatches();refreshProps();return commit()}
  const a=b.dataset.a;if(!a)return;
@@ -701,13 +723,14 @@ function buildPalette(q=''){
 $('palette').addEventListener('click',e=>{const h=e.target.closest('.pgh');if(!h)return;const g=h.dataset.g,op=h.getAttribute('aria-expanded')!=='true';h.setAttribute('aria-expanded',op);const gr=h.nextElementSibling;if(gr)gr.hidden=!op;if($('search').value.trim())return;const set=palOpen();op?set.add(g):set.delete(g);try{localStorage.setItem(PAL_OPEN_K,JSON.stringify([...set]))}catch(e){}});
 $('search').oninput=e=>buildPalette(e.target.value);
 function setTool(t,k){
+ if(msel.length&&t!=='select'){msel=[];if(typeof gSel!=='undefined')renderSel()}
  if(tool==='run'&&t!=='run'&&typeof runD!=='undefined'&&runD){if(runD.pts.length>1)toast('Unfinished run discarded. Press Finish run to keep a run.');runFinish(false)}if(tool==='auto'&&t!=='auto'&&typeof autoP!=='undefined'&&autoP)autoReset();if(t!=='scale'&&typeof scD!=='undefined')scD=null;
  tool=t;stamp=t==='stamp'?k:null;
  document.querySelectorAll('.tool[data-t]').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
  document.querySelectorAll('.sym').forEach(b=>b.classList.toggle('on',b.dataset.k===stamp));
  vp.className='vp '+(t==='pan'?'pan':t==='stamp'?'place':t==='select'?'':'draw');
  if(t!=='select'){selId=null;renderSel()}
- hint({meas:'Drag from one symbol to another. The ends snap to symbol centres and the distance shows at the plan scale.',select:'Tap a markup to edit it. Drag empty space to move around, pinch to zoom.',pan:'Drag to move around the sheet. Pinch or scroll to zoom.',stamp:'Tap the plan to place '+(SYM[k]?.n||'the symbol')+'. Tap again to place more.',arc:'Drag from the switch to the fixture to draw a switch leg.',arrow:'Drag to draw an arrow.',cloud:'Drag a box around the area of change.',hl:'Draw over the item to highlight it.',text:'Tap where the note should go.',auto:'Drag a box around one example: a symbol or a tag like A1. The app finds every match on this sheet.',run:'Tap along the route to measure. Tap the last point again or press Finish run.',scale:'Tap both ends of a dimension you know, like a door or a gridline span.'}[t]||'');
+ hint({meas:'Drag from one symbol to another. The ends snap to symbol centres and the distance shows at the plan scale.',select:'Tap a markup to edit it. Drag on empty space to select an area (on a touchscreen, press and hold first). Right-drag, two fingers or the Pan tool moves around.',pan:'Drag to move around the sheet. Pinch or scroll to zoom.',stamp:'Tap the plan to place '+(SYM[k]?.n||'the symbol')+'. Tap again to place more.',arc:'Drag from the switch to the fixture to draw a switch leg.',arrow:'Drag to draw an arrow.',cloud:'Drag a box around the area of change.',hl:'Draw over the item to highlight it.',text:'Tap where the note should go.',auto:'Drag a box around one example: a symbol or a tag like A1. The app finds every match on this sheet.',run:'Tap along the route to measure. Tap the last point again or press Finish run.',scale:'Tap both ends of a dimension you know, like a door or a gridline span.'}[t]||'');
 }
 // palette: tap to arm, drag to drop
 let pd=null;
@@ -741,8 +764,13 @@ vp.addEventListener('pointerdown',e=>{
   // Takeoff stays view-only for symbols, but runs and measurements can be picked to retype or delete (not moved)
   if(g0&&gi&&viewOnly()&&mode==='to'&&!document.body.classList.contains('ntopen')&&ROLES[role].edit&&['run','dim'].includes(gi.t)){selId=gi.id;refreshProps();renderSel();act={...base,m:'pan'};return}
   const g=!viewOnly()&&g0;
-  if(g){selId=g.dataset.id;refreshProps();renderSel();act={...base,m:'move',orig:JSON.stringify(byId(selId))};return}
-  if(selId){selId=null;renderSel()}
+  if(g&&msel.length>1&&msel.includes(g.dataset.id)&&!e.shiftKey){act={...base,m:'mmove',orig:JSON.stringify(items)};return}
+  if(g&&(e.shiftKey||e.ctrlKey||e.metaKey)){const id=g.dataset.id;let m=msel.length?msel.slice():(selId?[selId]:[]);m=m.includes(id)?m.filter(x=>x!==id):m.concat(id);setMsel(m);act=null;return}
+  if(g){msel=[];selId=g.dataset.id;refreshProps();renderSel();act={...base,m:'move',orig:JSON.stringify(byId(selId))};return}
+  if(selId||msel.length){selId=null;msel=[];renderSel()}
+  // drag on empty space draws a selection box (mouse or pen right away; a finger after a short press and hold, so one-finger panning still works)
+  if(!viewOnly()&&mode==='mk'){if(e.pointerType!=='touch'){act={...base,m:e.button===1||e.button===2?'pan':'box'};return}
+   act={...base,m:'pan'};const a0=act;clearTimeout(lpT);lpT=setTimeout(()=>{if(act===a0&&!a0.moved&&ptrs.size===1){a0.m='box';if(navigator.vibrate)navigator.vibrate(15);toast('Drag to select an area')}},450);return}
   const ai=mode==='to'&&e.target.closest('#autoG [data-ai]');
   act={...base,m:'pan',ai:ai?+ai.dataset.ai:null};return}
  if(tool==='pan'||tool==='stamp'||tool==='text'||tool==='run'||tool==='scale'){act={...base,m:'pan',tap:true};return}
@@ -755,6 +783,8 @@ vp.addEventListener('pointermove',e=>{
  if(!act.moved&&Math.hypot(e.clientX-act.sx,e.clientY-act.sy)<6)return;
  act.moved=true;const [wx,wy]=toWorld(e);
  if(act.m==='pan'){tx=act.tx+e.clientX-act.sx;ty=act.ty+e.clientY-act.sy;applyView();return}
+ if(act.m==='box'){const x0=Math.min(act.wx,wx),y0=Math.min(act.wy,wy);gDraft.innerHTML=`<rect x="${x0}" y="${y0}" width="${Math.abs(wx-act.wx)}" height="${Math.abs(wy-act.wy)}" fill="rgba(37,99,235,.10)" stroke="#2563eb" stroke-width="${1.2/z}" stroke-dasharray="${5/z} ${3/z}"/>`;return}
+ if(act.m==='mmove'){items=JSON.parse(act.orig);const dx=wx-act.wx,dy=wy-act.wy;for(const it of items)if(msel.includes(it.id))shift(it,dx,dy);gItems.innerHTML=items.map(itemSvg).join('');renderSel();return}
  if(act.m==='move'){const it=byId(selId),o=JSON.parse(act.orig);Object.assign(it,o);shift(it,wx-act.wx,wy-act.wy);if(it.t==='sym'||it.t==='shape'){const sn=snapXY(it.x,it.y,it.id);it.x=sn.x;it.y=sn.y;gDraft.innerHTML=sn.guides}gItems.innerHTML=items.map(itemSvg).join('');renderSelOnly();return}
  if(act.m==='handle'){dragHandle(act,wx,wy);return}
  if(act.m==='draw'){drawDraft(act,wx,wy)}
@@ -762,13 +792,16 @@ vp.addEventListener('pointermove',e=>{
 const endPtr=e=>{
  if(!ptrs.has(e.pointerId))return;ptrs.delete(e.pointerId);
  if(pinch){if(ptrs.size<2)pinch=null;act=null;return}
- if(!act)return;const a=act;act=null;const [wx,wy]=toWorld(e);
+ clearTimeout(lpT);if(!act)return;const a=act;act=null;const [wx,wy]=toWorld(e);
+ if(a.m==='mmove'){if(e.type==='pointercancel'){items=JSON.parse(a.orig);render();return}if(a.moved){undoS.push(a.orig);if(undoS.length>200)undoS.shift();redoS.length=0;commit()}return}
+ if(a.m==='box'){gDraft.innerHTML='';if(e.type==='pointercancel'||!a.moved)return;const x0=Math.min(a.wx,wx),x1=Math.max(a.wx,wx),y0=Math.min(a.wy,wy),y1=Math.max(a.wy,wy);
+  const hit=items.filter(it=>{const b=ibox(it);return b&&b[0]<x1&&b[2]>x0&&b[1]<y1&&b[3]>y0}).map(it=>it.id);setMsel(hit);if(!hit.length)toast('Nothing in that area');return}
  if(e.type==='pointercancel'){gDraft.innerHTML='';if(a.orig&&a.moved){const it=byId(selId);Object.assign(it,JSON.parse(a.orig));render()}return}
  if(a.m==='move'||a.m==='handle'){gDraft.innerHTML='';if(a.moved){undoS.push(a.orig.startsWith('{')?JSON.stringify(items.map(i=>i.id===selId?JSON.parse(a.orig):i)):a.orig);redoS.length=0;commit()}return}
  if(a.m==='pan'){if(!a.moved&&a.ai!=null&&ROLES[role].edit){atToggle(a.ai);return}if(!a.moved&&a.tap){if(tool==='stamp')place(stamp,wx,wy);else if(tool==='text')askText(wx,wy);else if(tool==='run')runTap(wx,wy);else if(tool==='scale')scaleTap(wx,wy)}return}
  if(a.m==='draw')finishDraw(a,wx,wy);
 };
-vp.addEventListener('pointerup',endPtr);vp.addEventListener('pointercancel',endPtr);
+vp.addEventListener('contextmenu',e=>e.preventDefault());vp.addEventListener('pointerup',endPtr);vp.addEventListener('pointercancel',endPtr);
 function dragHandle(a,wx,wy){
  const it=byId(selId),o=JSON.parse(a.orig);Object.assign(it,o);
  if(a.h[0]==='v'){it.pts[+a.h.slice(1)]=[+wx.toFixed(1),+wy.toFixed(1)]}
@@ -816,8 +849,10 @@ document.addEventListener('keydown',e=>{
  if(e.target.matches('input,textarea'))return;
  if(typeof ROLES!=='undefined'&&!ROLES[role].edit)return;
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();(e.shiftKey?$('redo'):$('undo')).click();return}
+ if((e.key==='Delete'||e.key==='Backspace')&&msel.length>1){checkpoint();items=items.filter(i=>!msel.includes(i.id));msel=[];commit();return}
  if((e.key==='Delete'||e.key==='Backspace')&&selId){checkpoint();items=items.filter(i=>i.id!==selId);selId=null;commit()}
  if(e.key==='Enter'&&runD){runFinish(true);return}
+ if(e.key==='Escape'&&msel.length){msel=[];renderSel();return}
  if(e.key==='Escape'){if(autoP){autoReset();return}if(runD){runReset();return}setTool('select')}
 });
 // ---------- change order form ----------
