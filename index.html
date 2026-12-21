@@ -1672,7 +1672,7 @@ $('autoAdd').onclick=()=>{
 Object.defineProperty(window.__pm,"page",{get:()=>pageObj});Object.assign(window.__pm,{scanTakeoff,scanLegend,scanRaster,rasterFind,isScanPage,ocrScan,pageImgScale,unlistedCircles,unlistedSyms,fClassify,legTags,plainS,dedupeM,gfciFix,runsOf,ocrRect,pagePaths,pathsOf,matchExample,txtIndex,textOf,autoTakeoff,learnLegend,vecMatches,autoFrom,shapeMatches,pageRaster,autoList:()=>autoList(),pageText,get autoP(){return autoP}});
 $('autoNames').innerHTML=[...new Set(SYMS.map(s=>s.n).concat(Object.values(TAGN)))].map(n=>`<option value="${esc(n)}">`).join('');
 // ---------- automatic takeoff: learn symbols from the legend, count every electrical plan sheet ----------
-const AUTO_V=131;let ATD=null,atRun=null,atMsg='',ATD_exSkip=0,ATD_enlMap=null;
+const AUTO_V=135;let ATD=null,atRun=null,atMsg='',ATD_exSkip=0,ATD_enlMap=null;
 const atKey=()=>'pmauto:'+src.key,atxKey=n=>'pmax:'+src.key+':'+n;
 const STOPW=new Set('general purpose wall mounted ceiling device unit or with on off the and for type of a new field configurable sliding'.split(' '));
 function nameToks(n,base){let t=String(n).toLowerCase();if(base)t=t.replace(/\(.*?\)/g,' ');t=t.replace(/[()\/,.]/g,' ').replace(/\b([34])\s*-\s*way\b/g,'$1way').replace(/quadr[au]plex/g,'quad').replace(/audio\s+visual/g,'horn strobe').replace(/notification\s+(device\s+)?visual/g,'strobe').replace(/\bdetection\b/g,'smoke detector');
@@ -2158,6 +2158,8 @@ function ocrLights(P,legend,all,km){km=km||1;
    const t=near(c,c.w*1.5).find(q=>q!==c&&(q.cls==='R'||q.cls==='L3')&&Math.max(q.w,q.h)>=c.w*1.15&&Math.max(q.w,q.h)<=c.w*1.6&&Math.min(q.w,q.h)>=c.w*.9&&c.cx>q.x0&&c.cx<q.x1&&c.cy>q.y0&&c.cy<q.y1&&Math.hypot(q.cx-c.cx,q.cy-c.cy)>c.w*.15);
    if(!t)continue;const x0=Math.min(c.x0,t.x0),y0=Math.min(c.y0,t.y0),x1=Math.max(c.x1,t.x1),y1=Math.max(c.y1,t.y1);if(taken(x0+1,y0+1,x1-x0-2,y1-y0-2))continue;out.push({name:tn,x:x0-1,y:y0-1,w:x1-x0+2,h:y1-y0+2,sc:1,np:3,tag:1})}}
  const lin=legend.find(e=>/LINEAR|STRIP/i.test(e.name)),ln=lin?lin.name:'Linear LED lighting fixture';
+ // no symbol legend at all: an architect floor plan, so long thin rectangles are windows and cabinets
+ if(!legend.some(e=>e.E&&e.E.length))return out;
  // a legend that lists no strip or linear fixture: long thin rectangles are windows or cabinets, not lights
  if((legend.some(e=>'legCount' in e)||(legend.filter(e=>e.E&&e.E.length).length>=4&&!all.length))&&!lin&&!legend.some(e=>/FLUOR|WRAP|LED.*(4|8)\s*(FT|')/i.test(e.name)))return out;
  for(const p of P.paths){if(p.cls!=='R')continue;const a=Math.min(p.w,p.h),b=Math.max(p.w,p.h);if(a<5||a>16||b<30||b>220||b/a<3)continue;if(taken(p.x0+2,p.y0+2,p.w-4,p.h-4))continue;out.push({name:ln,x:p.x0-1,y:p.y0-1,w:p.w+2,h:p.h+2,sc:1,np:3,tag:1,lin:Math.round(a)+'x'+Math.round(b/3)})}
@@ -2426,6 +2428,7 @@ async function homeTakeoff(key){
  const found=[];
  for(let n=1;n<=pdf.numPages;n++){const pg=await pdf.getPage(n),P=await pathsOf(pg,key+':'+n),A=P.paths;
   const C=A.filter(p=>(p.cls==='C'||p.cls==='C1')&&/^13(,15){4}(,18)?$/.test(p.sig)&&Math.abs(p.w-p.h)<.9&&p.w>=8&&p.w<=40);
+  const near=(x,y,r)=>{const l=new Set();for(let i=Math.floor((x-r)/P.CELL);i<=Math.floor((x+r)/P.CELL);i++)for(let j=Math.floor((y-r)/P.CELL);j<=Math.floor((y+r)/P.CELL);j++){const q=P.grid.get(i+':'+j);if(q)for(const z of q)l.add(z)}return[...l]};
   if(C.length>300)continue;
   // a letter O drawn as line work inside a word is not a circled symbol
   let TW=[];if(C.length){try{TW=(await textOf(pg,key+':'+n)).filter(t=>/[A-Za-z]{3,}/.test(t.s))}catch(e){}}
@@ -2433,10 +2436,13 @@ async function homeTakeoff(key){
    if(TW.some(t=>t.w>d*1.8&&cx>t.x&&cx<t.x+t.w&&cy>t.y-1&&cy<t.y+t.h+1&&t.h>d*.8&&t.h<d*2.2))continue;
    if(C.some(o=>o!==c&&Math.hypot(o.cx-cx,o.cy-cy)<d*.15&&Math.abs(o.w-d)>.6))continue;
    if(A.some(o=>o!==c&&(o.cls==='C'||o.cls==='C1')&&o.w>d*1.05&&o.w<d*3&&Math.abs(o.w-o.h)<1&&Math.hypot(o.cx-cx,o.cy-cy)<o.w*.1))continue;
+   // lettering drawn as line work (title blocks, room names): the 'circle' is an o or e with more glyphs beside it in a row
+   {const gl=o=>o!==c&&o.h>d*.5&&o.h<d*1.7&&o.w<d*1.7&&o.w>d*.15;let hr=0,vr=0;for(const o of near(cx,cy,d*3)){if(!gl(o))continue;const gx=Math.max(o.x0-(c.x0+d),c.x0-(o.x0+o.w)),gy=Math.max(o.y0-(c.y0+d),c.y0-(o.y0+o.h));if(Math.abs(o.cy-cy)<d*.35&&gx>-d*.2&&gx<d*.7)hr++;if(Math.abs(o.cx-cx)<d*.35&&gy>-d*.2&&gy<d*.7)vr++}if(hr>=2||vr>=2)continue}
    if(found.some(f=>f.n===n&&Math.hypot(f.cx-cx,f.cy-cy)<2))continue;
    found.push({n,x:c.x0,y:c.y0,w:d,h:d,cx,cy})}
   if(!C.length&&P.img>0&&P.np<60){try{let TS=[];try{TS=(await textOf(pg,key+':'+n)).filter(t=>/[A-Za-z]{3,}/.test(t.s))}catch(e){}
-   for(const f of await scanCircles(pg,n)){const cx=f.cx??f.x+f.w/2,cy=f.cy??f.y+f.h/2;if(TS.some(t=>t.w>f.w*1.8&&cx>t.x&&cx<t.x+t.w&&cy>t.y-1&&cy<t.y+t.h+1&&t.h>f.w*.7&&t.h<f.w*2.4))continue;found.push(f)}}catch(e){console.warn(e)}}}
+   const vw=pg.getViewport({scale:1}),tbx=vw.width>vw.height*1.2?vw.width*.9:1e9;
+   for(const f of await scanCircles(pg,n)){const cx=f.cx??f.x+f.w/2,cy=f.cy??f.y+f.h/2;if(cx>tbx)continue;if(TS.some(t=>t.w>f.w*1.8&&cx>t.x&&cx<t.x+t.w&&cy>t.y-1&&cy<t.y+t.h+1&&t.h>f.w*.7&&t.h<f.w*2.4))continue;found.push(f)}}catch(e){console.warn(e)}}}
  // house plans mark the panel with a written label ("Elec. panel") rather than a symbol; the lettering is often drawn, so read it
  const panels=[];for(let n=1;n<=pdf.numPages;n++){if(!found.some(f=>f.n===n))continue;const ck='pmocrpg:'+key+':'+n;let T=store.get(ck);
   if(!T){try{atStatus('Reading the labels on sheet '+n+'…');const pg=await pdf.getPage(n),v=pg.getViewport({scale:1});T=await ocrRect(pg,{x:0,y:0,w:v.width,h:v.height},Math.min(2,Math.sqrt(30e6/(v.width*v.height))),true);store.set(ck,T)}catch(e){console.warn(e);T=[]}}
@@ -2450,13 +2456,13 @@ async function homeTakeoff(key){
    for(const [k2,b2] of named){const [d2,bits2]=k2.split(':');if(!bits2||!bits)continue;const same=d2===d;let on=0,hit=0,on2=0;for(let q=0;q<bits2.length;q++){if(bits[q]==='1')on2++;if(bits2[q]==='1'){on++;if(bits[q]==='1')hit++}}const sc=hit/Math.max(on,1),rv=hit/Math.max(on2,1);if(on>=6&&sc>=(same?.85:.8)&&(same||rv>=.6)&&sc>bs){bs=sc;best=b2}}
    if(best){const v=Object.entries(best.v).sort((a,c)=>c[1]-a[1])[0];b.v[v[0]]=1}}}
  for(const b of Object.values(byKey)){const best=Object.entries(b.v).sort((a,c)=>c[1]-a[1])[0];const k=best?(best[0]==='x'?'x':'t:'+best[0]):(b.l.length>=2?'u:'+(i++):'');if(!k)continue;(G[k]=G[k]||[]).push(...b.l)}
- const legT={};for(const [k,l] of Object.entries(G)){for(const f of l.slice(0,40)){let t='';try{t=await homeLegendText(f)}catch(e){console.warn(e)}if(t){legT[k]=legT[k]||t;f.leg=1}}G[k]=l.filter(f=>!f.leg);if(!G[k].length&&legT[k])delete G[k]}
+ const legT={};for(const [k,l] of Object.entries(G)){for(const f of l.slice(0,40)){let t='';try{t=await homeLegendText(f)}catch(e){console.warn(e)}if(t&&/[A-Za-z]{4,}/.test(t)){legT[k]=legT[k]||t;f.leg=1}}G[k]=l.filter(f=>!f.leg);if(!G[k].length&&legT[k])delete G[k]}
  const pages={},labels={},unlisted=[];
  for(const k of Object.keys(G).sort((a,b)=>G[b].length-G[a].length)){const l=G[k];let name;
   if(k==='x')name='Ceiling light (circle with cross)';
   else if(k[0]==='u')name='Not in legend: circled symbol '+String.fromCharCode(65+ +k.slice(2));
   else if(legT[k]){name=legT[k]}
-  else{const tx=k.slice(2);name=HOME_NAMES[tx]||((stdMeaning('circle',tx)||'').replace(/^./,m=>m.toUpperCase()));if(!name){if(l.length<2)continue;name='Not in legend: circled '+tx}}
+  else{const tx=k.slice(2);name=HOME_NAMES[tx]||(/^(OS|OC|VS|PC|DS|HD)$/.test(tx)?(stdMeaning('circle',tx)||'').replace(/^./,m=>m.toUpperCase()):'');if(!name){if(l.length<2)continue;name='Not in legend: circled '+tx}}
   labels[name]=labels[name]||name;
   for(const f of l)(pages[f.n]=pages[f.n]||[]).push({n:name,x:+f.x.toFixed(1),y:+f.y.toFixed(1),w:+f.w.toFixed(1),h:+f.h.toFixed(1),d:0});
   if(/^Not in legend/.test(name))unlisted.push({name,count:l.length,pages:[...new Set(l.map(f=>f.n))],w:Math.round(l[0].w),h:Math.round(l[0].h),ex:{n:l[0].n,x:l[0].x,y:l[0].y,w:l[0].w,h:l[0].h}})}
