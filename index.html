@@ -1527,6 +1527,17 @@ async function pathsOf(pg,key){
     if(X1-X0>300||Y1-Y0>300)continue;
     const sg=l.length===sb.length?ops.join(','):l.map(q=>q.ops.join(',')).join(','),p={sig:sg,cls:sigCls(sg),x0:X0,y0:Y0,x1:X1,y1:Y1,cx:(X0+X1)/2,cy:(Y0+Y1)/2,w:X1-X0,h:Y1-Y0,lw:LW};if(X1-X0<=9&&Y1-Y0<=9)p.pts=l.map(q=>q.pts);paths.push(p)}
   }}
+ // a circle exported from CAD as many short straight pieces is one circle (each drawing cuts it up differently, so piece-by-piece matching fails)
+ {const S=paths.filter(p=>p.cls==='L1'&&Math.max(p.w,p.h)<4&&p.pts),cg=new Map(),ck=(x,y)=>Math.round(x*2)+':'+Math.round(y*2);
+  const ends=p=>{const a=p.pts.flat(),q=a.filter(v=>Array.isArray(v));return q.length?[q[0],q[q.length-1]]:[]};
+  for(const p of S)for(const e of ends(p)){const k=ck(e[0],e[1]);(cg.get(k)||cg.set(k,[]).get(k)).push(p)}
+  const seen=new Set(),drop=new Set(),add=[];
+  for(const p0 of S){if(seen.has(p0))continue;const cl=[],st=[p0];seen.add(p0);while(st.length){const p=st.pop();cl.push(p);for(const e of ends(p)){const bx=Math.round(e[0]*2),by=Math.round(e[1]*2);for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const l=cg.get((bx+i)+':'+(by+j));if(l)for(const q of l)if(!seen.has(q)){seen.add(q);st.push(q)}}}}
+   if(cl.length<8)continue;const X0=Math.min(...cl.map(q=>q.x0)),X1=Math.max(...cl.map(q=>q.x1)),Y0=Math.min(...cl.map(q=>q.y0)),Y1=Math.max(...cl.map(q=>q.y1)),w=X1-X0,h=Y1-Y0;
+   if(w<3||w>30||h<3||h>30||Math.abs(w-h)>.2*Math.max(w,h))continue;const cx=(X0+X1)/2,cy=(Y0+Y1)/2,r=(w+h)/4;
+   if(!cl.every(q=>{const d=Math.hypot(q.cx-cx,q.cy-cy);return d>r*.75&&d<r*1.15}))continue;
+   const sg=[O.moveTo,O.curveTo,O.curveTo,O.curveTo,O.curveTo,O.closePath].join(',');for(const q of cl)drop.add(q);add.push({sig:sg,cls:'C',x0:X0,y0:Y0,x1:X1,y1:Y1,cx,cy,w,h,lw:cl[0].lw})}
+  if(drop.size){let w=0;for(let i=0;i<paths.length;i++)if(!drop.has(paths[i]))paths[w++]=paths[i];paths.length=w;paths.push(...add)}}
  // a short line drawn as two touching pieces (common where a symbol's stem crosses a circle) is one line
  const mergeShort=(hz)=>{const L=paths.filter(p=>p.cls==='L1'&&(hz?p.h<.6&&p.w>0:p.w<.6&&p.h>0)&&Math.max(p.w,p.h)<20);
   L.sort((a,b)=>hz?(Math.round(a.cy*2)-Math.round(b.cy*2)||a.x0-b.x0):(Math.round(a.cx*2)-Math.round(b.cx*2)||a.y0-b.y0));
@@ -1560,7 +1571,7 @@ function matchExample(E,Et,tgt,opt={}){
  const O=pdfjsLib.OPS,CV=new Set([O.curveTo,O.curveTo2,O.curveTo3,O.rectangle]),dist=e=>{const c=e.cls||sigCls(e.sig);return c==='C'||c==='LP'||c==='R'};
  const pool=E.filter(dist).length?E.filter(dist):E;const crk=e=>({C:3,R:2}[e.cls||sigCls(e.sig)]||1),anc=pool.reduce((a,b)=>{const A=Math.max(a.w,a.h),B=Math.max(b.w,b.h);return B>A*1.04||(B>A*.96&&crk(b)>crk(a))?b:a});const asz=Math.max(anc.w,anc.h),tol=Math.max(1.5,asz*.12);
  const seen=new Set(),uniq=E.filter(e=>{if(e===anc)return false;const k=(e.cls||sigCls(e.sig))+'|'+Math.round(e.cx*2)+'|'+Math.round(e.cy*2);if(seen.has(k))return false;seen.add(k);return true});
- const pad=asz*.1,opt1=e=>opt.optTags&&Math.max(e.w,e.h)<asz*.6&&(e.x1<anc.x0-pad||e.x0>anc.x1+pad||e.y1<anc.y0-pad||e.y0>anc.y1+pad);
+ const pad=asz*.1,opt1=e=>Math.max(e.w,e.h)<asz*.08||opt.optTags&&Math.max(e.w,e.h)<asz*.6&&(e.x1<anc.x0-pad||e.x0>anc.x1+pad||e.y1<anc.y0-pad||e.y0>anc.y1+pad);
  const parts=uniq.map(e=>({sig:e.sig,cls:e.cls||sigCls(e.sig),dx:e.cx-anc.cx,dy:e.cy-anc.cy,w:e.w,h:e.h,t:0,opt:opt1(e)})).concat(Et.map(t=>({s:t.s,dx:t.x+t.w/2-anc.cx,dy:t.y+t.h/2-anc.cy,t:1})));
  const bx0=Math.min(...E.map(e=>e.x0),...Et.map(t=>t.x)),by0=Math.min(...E.map(e=>e.y0),...Et.map(t=>t.y)),bx1=Math.max(...E.map(e=>e.x1),...Et.map(t=>t.x+t.w)),by1=Math.max(...E.map(e=>e.y1),...Et.map(t=>t.y+t.h));
  const corners=[[bx0-anc.cx,by0-anc.cy],[bx1-anc.cx,by1-anc.cy],[bx0-anc.cx,by1-anc.cy],[bx1-anc.cx,by0-anc.cy]];
@@ -1661,7 +1672,7 @@ $('autoAdd').onclick=()=>{
 Object.defineProperty(window.__pm,"page",{get:()=>pageObj});Object.assign(window.__pm,{scanTakeoff,scanLegend,scanRaster,rasterFind,isScanPage,ocrScan,pageImgScale,unlistedCircles,unlistedSyms,fClassify,legTags,plainS,dedupeM,gfciFix,runsOf,ocrRect,pagePaths,pathsOf,matchExample,txtIndex,textOf,autoTakeoff,learnLegend,vecMatches,autoFrom,shapeMatches,pageRaster,autoList:()=>autoList(),pageText,get autoP(){return autoP}});
 $('autoNames').innerHTML=[...new Set(SYMS.map(s=>s.n).concat(Object.values(TAGN)))].map(n=>`<option value="${esc(n)}">`).join('');
 // ---------- automatic takeoff: learn symbols from the legend, count every electrical plan sheet ----------
-const AUTO_V=123;let ATD=null,atRun=null,atMsg='',ATD_exSkip=0,ATD_enlMap=null;
+const AUTO_V=124;let ATD=null,atRun=null,atMsg='',ATD_exSkip=0,ATD_enlMap=null;
 const atKey=()=>'pmauto:'+src.key,atxKey=n=>'pmax:'+src.key+':'+n;
 const STOPW=new Set('general purpose wall mounted ceiling device unit or with on off the and for type of a new field configurable sliding'.split(' '));
 function nameToks(n,base){let t=String(n).toLowerCase();if(base)t=t.replace(/\(.*?\)/g,' ');t=t.replace(/[()\/,.]/g,' ').replace(/\b([34])\s*-\s*way\b/g,'$1way').replace(/quadr[au]plex/g,'quad').replace(/audio\s+visual/g,'horn strobe').replace(/notification\s+(device\s+)?visual/g,'strobe').replace(/\bdetection\b/g,'smoke detector');
