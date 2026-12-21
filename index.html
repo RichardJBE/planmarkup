@@ -1672,7 +1672,7 @@ $('autoAdd').onclick=()=>{
 Object.defineProperty(window.__pm,"page",{get:()=>pageObj});Object.assign(window.__pm,{scanTakeoff,scanLegend,scanRaster,rasterFind,isScanPage,ocrScan,pageImgScale,unlistedCircles,unlistedSyms,fClassify,legTags,plainS,dedupeM,gfciFix,runsOf,ocrRect,pagePaths,pathsOf,matchExample,txtIndex,textOf,autoTakeoff,learnLegend,vecMatches,autoFrom,shapeMatches,pageRaster,autoList:()=>autoList(),pageText,get autoP(){return autoP}});
 $('autoNames').innerHTML=[...new Set(SYMS.map(s=>s.n).concat(Object.values(TAGN)))].map(n=>`<option value="${esc(n)}">`).join('');
 // ---------- automatic takeoff: learn symbols from the legend, count every electrical plan sheet ----------
-const AUTO_V=129;let ATD=null,atRun=null,atMsg='',ATD_exSkip=0,ATD_enlMap=null;
+const AUTO_V=130;let ATD=null,atRun=null,atMsg='',ATD_exSkip=0,ATD_enlMap=null;
 const atKey=()=>'pmauto:'+src.key,atxKey=n=>'pmax:'+src.key+':'+n;
 const STOPW=new Set('general purpose wall mounted ceiling device unit or with on off the and for type of a new field configurable sliding'.split(' '));
 function nameToks(n,base){let t=String(n).toLowerCase();if(base)t=t.replace(/\(.*?\)/g,' ');t=t.replace(/[()\/,.]/g,' ').replace(/\b([34])\s*-\s*way\b/g,'$1way').replace(/quadr[au]plex/g,'quad').replace(/audio\s+visual/g,'horn strobe').replace(/notification\s+(device\s+)?visual/g,'strobe').replace(/\bdetection\b/g,'smoke detector');
@@ -1691,7 +1691,7 @@ async function learnLegend(){
  const entries=[];
  for(let n=1;n<=pdf.numPages;n++){
   atStatus('Reading the legend… page '+n);const pg=await pdf.getPage(n);if(ocrOK&&!textAllC.has(src.key+':'+n)&&!store.get('pmocr:'+src.key+':'+n))atStatus('Reading sheet '+n+' of '+pdf.numPages+'. This PDF has no text layer, so the app reads it like a scan the first time (about 10 seconds a sheet).');let T=ocrLines(await textOf(pg,src.key+':'+n));
-  let titles=T.filter(t=>t.s.length<40&&!/\bSEE\b|,/i.test(t.s)&&!/^\W*(ELECTRICAL\s+)?ABBREV/i.test(t.s)&&/(SYMBOLS?|ELECTRICAL)\s+(LEGEND|AND\s+ABBREV|LIST)|^\s*(ELECTRICAL\s+)?LEGEND\s*:?\s*$/i.test(t.s));
+  let titles=T.filter(t=>t.s.length<40&&!/\bSEE\b|,/i.test(t.s)&&!/^\W*(ELECTRICAL\s+)?ABBREV/i.test(t.s)&&/(SYMBOLS?|ELECTRICAL)\s+(LEGEND|(AND|&)\s+ABBREV|LIST)|^\s*(ELECTRICAL\s+)?LEGEND\s*:?\s*$/i.test(t.s));
   if(!titles.length){const all=T.map(t=>t.s).join(' ');if((all.match(/RECEPTACLE|SWITCH|LUMINAIRE|PANELBOARD|DISCONNECT/gi)||[]).length>=4)titles=T.filter(t=>/^\s*((ELECTRICAL|ELEC)(\/COMM\w*)?\s+)?SYMBOLS\s*:?\s*$/i.test(t.s))}
   const SEC=/^\W*(SWITCH(ES|ING)?|LIGHT(S|ING)( FIXTURES)?|LUMINAIRES|RECEPTACLES|DEVICES|WIRING DEVICES|PANELBOARDS?|SAFETY SWITCHES.*|EQUIPMENT( CONNECTIONS?)?|MISCELLANEOUS|FIRE ALARM.*|COMMUNICATIONS?|SPECIAL SYSTEMS|ELECTRICAL SYMBOLS)\W*$/i;
   if(!titles.length&&T.length){const hsT=T.map(t=>t.h).sort((a,b)=>a-b),medT=hsT[hsT.length>>1]||0;
@@ -2159,7 +2159,7 @@ function ocrLights(P,legend,all,km){km=km||1;
    if(!t)continue;const x0=Math.min(c.x0,t.x0),y0=Math.min(c.y0,t.y0),x1=Math.max(c.x1,t.x1),y1=Math.max(c.y1,t.y1);if(taken(x0+1,y0+1,x1-x0-2,y1-y0-2))continue;out.push({name:tn,x:x0-1,y:y0-1,w:x1-x0+2,h:y1-y0+2,sc:1,np:3,tag:1})}}
  const lin=legend.find(e=>/LINEAR|STRIP/i.test(e.name)),ln=lin?lin.name:'Linear LED lighting fixture';
  // a legend that lists no strip or linear fixture: long thin rectangles are windows or cabinets, not lights
- if(legend.some(e=>'legCount' in e)&&!lin&&!legend.some(e=>/FLUOR|WRAP|LED.*(4|8)\s*(FT|')/i.test(e.name)))return out;
+ if((legend.some(e=>'legCount' in e)||(legend.filter(e=>e.E&&e.E.length).length>=4&&!all.length))&&!lin&&!legend.some(e=>/FLUOR|WRAP|LED.*(4|8)\s*(FT|')/i.test(e.name)))return out;
  for(const p of P.paths){if(p.cls!=='R')continue;const a=Math.min(p.w,p.h),b=Math.max(p.w,p.h);if(a<5||a>16||b<30||b>220||b/a<3)continue;if(taken(p.x0+2,p.y0+2,p.w-4,p.h-4))continue;out.push({name:ln,x:p.x0-1,y:p.y0-1,w:p.w+2,h:p.h+2,sc:1,np:3,tag:1,lin:Math.round(a)+'x'+Math.round(b/3)})}
  {const th=P.paths.filter(p=>(p.cls==='L2'||p.cls==='L3'||p.cls==='L1'||p.cls==='LP')&&((p.h<=8&&p.w>=20&&p.w<=220)||(p.w<=8&&p.h>=20&&p.h<=220)));const used=new Set();
   for(const t of th){if(used.has(t))continue;const hz=t.w>t.h;let x0=t.x0,y0=t.y0,x1=t.x1,y1=t.y1;const comp=[t];let grew=true;
