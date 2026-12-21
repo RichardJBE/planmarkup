@@ -1672,7 +1672,7 @@ $('autoAdd').onclick=()=>{
 Object.defineProperty(window.__pm,"page",{get:()=>pageObj});Object.assign(window.__pm,{scanTakeoff,scanLegend,scanRaster,rasterFind,isScanPage,ocrScan,pageImgScale,unlistedCircles,unlistedSyms,fClassify,legTags,plainS,dedupeM,gfciFix,runsOf,ocrRect,pagePaths,pathsOf,matchExample,txtIndex,textOf,autoTakeoff,learnLegend,vecMatches,autoFrom,shapeMatches,pageRaster,autoList:()=>autoList(),pageText,get autoP(){return autoP}});
 $('autoNames').innerHTML=[...new Set(SYMS.map(s=>s.n).concat(Object.values(TAGN)))].map(n=>`<option value="${esc(n)}">`).join('');
 // ---------- automatic takeoff: learn symbols from the legend, count every electrical plan sheet ----------
-const AUTO_V=126;let ATD=null,atRun=null,atMsg='',ATD_exSkip=0,ATD_enlMap=null;
+const AUTO_V=127;let ATD=null,atRun=null,atMsg='',ATD_exSkip=0,ATD_enlMap=null;
 const atKey=()=>'pmauto:'+src.key,atxKey=n=>'pmax:'+src.key+':'+n;
 const STOPW=new Set('general purpose wall mounted ceiling device unit or with on off the and for type of a new field configurable sliding'.split(' '));
 function nameToks(n,base){let t=String(n).toLowerCase();if(base)t=t.replace(/\(.*?\)/g,' ');t=t.replace(/[()\/,.]/g,' ').replace(/\b([34])\s*-\s*way\b/g,'$1way').replace(/quadr[au]plex/g,'quad').replace(/audio\s+visual/g,'horn strobe').replace(/notification\s+(device\s+)?visual/g,'strobe').replace(/\bdetection\b/g,'smoke detector');
@@ -1707,8 +1707,9 @@ async function learnLegend(){
   if(!titles.length)continue;
   const P=noGlyph(await pathsOf(pg,src.key+':'+n),T);
   for(const ti of titles){
+   if(ti.ocr&&!T.hi){atStatus('Reading the legend closely… page '+n);const v=pg.getViewport({scale:1}),rc={x:Math.max(0,ti.x-80),y:ti.y,w:Math.min(v.width*.34,v.width-Math.max(0,ti.x-80)),h:v.height*.95-ti.y};try{const hi=await ocrRect(pg,rc,2.6);const inR=t=>t.ocr&&t.x>=rc.x&&t.x<=rc.x+rc.w&&t.y>=rc.y&&t.y<=rc.y+rc.h;if(hi.length<T.filter(inR).length*.6)throw 0;const o=T.ocr,hh=T.hi;T=T.filter(t=>!(t.ocr&&t.x>=rc.x&&t.x<=rc.x+rc.w&&t.y>=rc.y&&t.y<=rc.y+rc.h)).concat(hi.map(h=>({...h,ocr:1})));T.ocr=o||1;T.hi=hh;T=ocrLines(T)}catch(e){console.warn(e)}}
    // a legend drawn as a table: description, count, then the symbol in a column on the right
-   {const sh=T.filter(t=>/^SYMBOLS?:?$/i.test(t.s.trim())&&t.y>ti.y-2&&t.y-ti.y<45&&t.x>ti.x+20&&t.x<ti.x+400);
+   {const sh=T.map(t=>{const z=t.s.trim();if(/^SYMBOLS?:?$/i.test(z))return t;const m=/(^|[\s|])(SYMBOLS?)(?=[\s|:]|$)/i.exec(t.s);if(!m||!/COUNT|QTY|ELECTRICAL|DESCRIPTION/i.test(t.s))return null;const L=t.s.length||1,i0=m.index+m[1].length;return{s:'SYMBOL',x:t.x+t.w*i0/L,y:t.y,w:t.w*m[2].length/L,h:t.h,ocr:t.ocr}}).filter(t=>t&&t.y>ti.y-2&&t.y-ti.y<45&&t.x>ti.x+20&&t.x<ti.x+400);
     if(sh.length){const S0=sh[0],R0=(await pathsOf(pg,src.key+':'+n)).paths;
      let rw=T.filter(t=>/[A-Za-z]{2,}/.test(t.s)&&t.x<S0.x-40&&t.x>S0.x-320&&t.y>S0.y+S0.h+1&&t.y<S0.y+500&&!/^(ELECTRICAL|COUNT|SYMBOLS?|DESCRIPTION|LEGEND|QTY)$/i.test(t.s.trim())).sort((a,b)=>a.y-b.y);
      const rows=[];for(const t of rw){const r=rows[rows.length-1];if(r&&Math.abs(t.y+t.h/2-r.m)<Math.max(4,t.h*.7)){r.t.push(t);r.m=(r.m+t.y+t.h/2)/2}else{if(r&&t.y+t.h/2-r.m>120)break;rows.push({t:[t],m:t.y+t.h/2})}}
@@ -1719,13 +1720,12 @@ async function learnLegend(){
        {const own=E.filter(p=>p.cy>rows[k].m-14&&p.cy<rows[k].m+14);if(own.length){const cl=[own.reduce((a,b)=>Math.abs(a.cy-rows[k].m)<Math.abs(b.cy-rows[k].m)?a:b)];let gr=true;while(gr){gr=false;for(const p of E){if(cl.includes(p))continue;if(cl.some(q=>p.x0<q.x1+2.5&&p.x1>q.x0-2.5&&p.y0<q.y1+2.5&&p.y1>q.y0-2.5)){cl.push(p);gr=true}}}
         const yA=Math.min(...cl.map(q=>q.y0)),yB=Math.max(...cl.map(q=>q.y1));if(yA>=y0-1||yB<=y1+1||true){E.length=0;E.push(...cl.filter(q=>q.y0>=Math.min(y0,yA)-1&&q.y1<=Math.max(y1,yB)+1))}}}
        if(!E.length)continue;
-       const nm=rows[k].t.sort((a,b)=>a.x-b.x).map(t=>t.s).join(' ').replace(/\s+/g,' ').trim();if(nm.length<3)continue;
+       const nm=rows[k].t.sort((a,b)=>a.x-b.x).map(t=>t.s).join(' ').replace(/\s*\|.*$/,'').replace(/\s+\d{1,3}\b.*$/,'').replace(/\s+/g,' ').trim();if(nm.length<3)continue;
        const cn=T.find(t=>/^\d{1,3}$/.test(t.s.trim())&&t.x>Math.max(...rows[k].t.map(q=>q.x+q.w))&&t.x<S0.x-10&&Math.abs(t.y+t.h/2-rows[k].m)<8);
        if(entries.some(e=>e.page===n&&e.legend===nm))continue;entries.push({page:n,name:symNameFor(nm),legend:nm,E,Et:[],legCount:cn?+cn.s:null})}
       if(entries.length-n0>=3)continue;entries.length=n0}}}
    let xa=ti.x-40,xb=ti.x+220,yb=ti.y+1400;
    if(ti.col){xa=ti.x-6;const nc=titles.find(o=>o.col&&o.x>ti.x);xb=Math.min(ti.x+80,nc?nc.x-4:1e9);yb=1e9}
-   if(ti.ocr&&!T.hi){atStatus('Reading the legend closely… page '+n);const v=pg.getViewport({scale:1}),rc={x:Math.max(0,ti.x-80),y:ti.y,w:Math.min(v.width*.34,v.width-Math.max(0,ti.x-80)),h:v.height*.95-ti.y};try{const hi=await ocrRect(pg,rc,2.6);const o=T.ocr,hh=T.hi;T=T.filter(t=>!(t.ocr&&t.x>=rc.x&&t.x<=rc.x+rc.w&&t.y>=rc.y&&t.y<=rc.y+rc.h)).concat(hi.map(h=>({...h,ocr:1})));T.ocr=o||1;T.hi=hh;T=ocrLines(T)}catch(e){console.warn(e)}}
    let desc=T.filter(t=>t.s.length>(ti.col?3:T.ocr?5:10)&&t.x>xa&&t.x<xb&&t.y>ti.y+5&&t.y<yb),hdr=0;
    if(!ti.col){const mc=a=>{const c={};for(const d of a){const k=Math.round(d.x/2);c[k]=(c[k]||0)+1}return Math.max(0,...Object.values(c))};const hx=T.filter(t=>/^SYMBOLS?$/i.test(t.s.trim())&&t.y>ti.y&&t.y-ti.y<90).map(t=>t.x);
     if(hx.length>=2){hdr=1;desc=T.filter(t=>t.s.length>10&&t.x>Math.min(...hx)-60&&t.x<Math.max(...hx)+900&&t.y>ti.y+5&&t.y<yb).map(t=>({...t,x:t.x}));const bx={};for(const d of desc){const k=Math.round(d.x/8);bx[k]=(bx[k]||[]).concat([d.x])}for(const d of desc){const a=bx[Math.round(d.x/8)];if(a.length>=4){const m=a.slice().sort((p,q)=>p-q)[a.length>>1];if(Math.abs(d.x-m)<6)d.x=m}}}
